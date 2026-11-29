@@ -125,7 +125,6 @@ private:
 }// namespace impl
 
 class ARB_ARBOR_API task_system {
-private:
     static constexpr unsigned nil = static_cast<unsigned>(-1);
 
     // Number of notification queues.
@@ -228,7 +227,6 @@ public:
 };
 
 class task_group {
-private:
     // For tracking exceptions raised inside the task_system.
     // If multiple tasks raise exceptions, any exception can be
     // saved and returned. Once an exception has been raised, the
@@ -246,9 +244,7 @@ private:
         std::exception_ptr exception_;
         std::mutex mutex_;
 
-        operator bool() const {
-            return error_.load(std::memory_order_relaxed);
-        }
+        operator bool() const { return error_.load(std::memory_order_relaxed); }
 
         void set(std::exception_ptr ex) {
             error_.store(true, std::memory_order_relaxed);
@@ -378,26 +374,29 @@ public:
       return wrap_timer<callable<F>>(std::forward<F>(f), timer_stack);
     }
 
-    // Adds new tasks to be executed in the task_group.
-    // Use priority one higher than that of the task in the currently
-    // executing thread, if any, so that tasks in nested task groups
-    // are completed before any peers of the parent task. Returns this
-    // priority.
-    template<typename F>
+    // Adds new tasks to be executed in the task_group. Use priority one higher
+    // than that of the task in the currently executing thread, if any, so that
+    // tasks in nested task groups are completed before any peers of the parent
+    // task. Returns this priority.
+    template <typename F>
     int run(F&& f) {
-        int priority = task_system::get_task_priority()+1;
-        auto timer_stack = arb::profile::get_current_timer_stack();
-        run(make_wrapped_timer_function(std::forward<F>(f),std::move(timer_stack)), priority);
+        int priority = task_system::get_task_priority() + 1;
+        run(std::forward<F>(f), priority);
         return priority;
     }
 
     // Adds a new task with a given priority to be executed.
-    template<typename F>
+    template <typename F>
     void run(F&& f, int priority) {
         running_ = true;
         ++in_flight_;
         auto timer_stack = arb::profile::get_current_timer_stack();
-        task_system_->async(priority_task{make_wrapped_exception_function(make_wrapped_timer_function(std::forward<F>(f),std::move(timer_stack)), in_flight_, exception_status_), priority});
+        task_system_->async(priority_task{
+            make_wrapped_exception_function(
+                make_wrapped_timer_function(std::forward<F>(f), std::move(timer_stack)),
+                in_flight_,
+                exception_status_),
+            priority});
     }
 
     // Wait till all tasks in this group are done.
@@ -409,10 +408,8 @@ public:
     // the waiting thread can only execute tasks with a higher priority
     // than the task it is currently running.
     void wait() {
-        int lowest_priority = task_system::get_task_priority()+1;
-        while (in_flight_) {
-            task_system_->try_run_task(lowest_priority);
-        }
+        int lowest_priority = task_system::get_task_priority() + 1;
+        while (in_flight_) task_system_->try_run_task(lowest_priority);
         running_ = false;
 
         if (auto ex = exception_status_.reset()) {
@@ -430,7 +427,6 @@ public:
 ///////////////////////////////////////////////////////////////////////
 struct parallel_for {
     // Creates a task group, enqueues tasks and waits for their completion.
-    // If a batching size if not specified, a default batch size of 1 is used.
     template <typename F>
     static void apply(int left, int right, int batch_size, task_system* ts, F f) {
         task_group g(ts);
@@ -445,9 +441,14 @@ struct parallel_for {
         g.wait();
     }
 
+    // If a batching size if not specified, a default batch size of 1 is used.
     template <typename F>
     static void apply(int left, int right, task_system* ts, F f) {
-        apply(left, right, 1, ts, std::move(f));
+        task_group g(ts);
+        for (int i = left; i < right; ++i) {
+            g.run([=] { f(i); });
+        }
+        g.wait();
     }
 };
 } // namespace threading
