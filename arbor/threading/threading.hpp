@@ -370,8 +370,8 @@ public:
     }
 
     template <typename F>
-    wrap_timer<callable<F>> make_wrapped_timer_function(F&& f, arb::profile::timer_stack&& timer_stack) {
-      return wrap_timer<callable<F>>(std::forward<F>(f), timer_stack);
+    wrap_timer<callable<F>> make_wrapped_timer_function(F&& f, arb::profile::timer_stack timer_stack) {
+        return wrap_timer<callable<F>>(std::forward<F>(f), std::move(timer_stack));
     }
 
     // Adds new tasks to be executed in the task_group. Use priority one higher

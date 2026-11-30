@@ -1,4 +1,3 @@
-#include <atomic>
 #include <optional>
 #include <stdexcept>
 
@@ -51,7 +50,6 @@ bool notification_queue::try_push(priority_task& ptsk) {
     {
         lock q_lock{q_mutex_, std::try_to_lock};
         if (!q_lock) return false;
-
         q_tasks_.at(ptsk.priority).push_front(ptsk.release());
     }
     q_tasks_available_.notify_all();
@@ -175,7 +173,6 @@ void task_system::async(priority_task ptsk) {
     else {
         arb_assert(ptsk.priority < (int)index_.size());
         auto i = index_[ptsk.priority]++;
-
         for (unsigned n = 0; n != count_; n++) {
             if (q_[(i + n) % count_].try_push(ptsk)) return;
         }

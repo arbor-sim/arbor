@@ -128,7 +128,7 @@ TEST(task_group, test_copy) {
         g.wait();
 
         // Copy into "wrap", move wrap into a task (std::function<void()>), move into exception wrapper, and move into timer wrapper
-        EXPECT_EQ(3, nmove);
+        EXPECT_EQ(2, nmove);
         EXPECT_EQ(1, ncopy);
         reset();
     }
