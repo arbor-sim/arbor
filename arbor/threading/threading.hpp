@@ -266,9 +266,6 @@ class task_group {
     // Number of tasks that are queued but not yet executed.
     std::atomic<std::size_t> in_flight_{0};
 
-    // Set by run(), cleared by wait(). Used to check task completion status in destructor.
-    bool running_ = false;
-
     // We use a raw pointer here instead of a shared_ptr to avoid a race condition
     // on the destruction of a task_system that would lead to a thread trying to join itself.
     task_system* task_system_;
@@ -283,32 +280,39 @@ public:
     task_group& operator=(const task_group&) = delete;
 
     template <typename F>
-    class wrap_exception {
+    class wrap_execution {
         F f_;
+        arb::profile::timer_stack timer_stack;
         std::atomic<std::size_t>& counter_;
         exception_state& exception_status_;
 
     public:
         // Construct from a compatible function, atomic counter, and exception_state.
         template <typename F2>
-        explicit wrap_exception(F2&& other, std::atomic<std::size_t>& c, exception_state& ex):
-                f_(std::forward<F2>(other)),
-                counter_(c),
-                exception_status_(ex)
+        explicit wrap_execution(F2&& other,
+                                arb::profile::timer_stack _timer_stack,
+                                std::atomic<std::size_t>& c,
+                                exception_state& ex):
+            f_(std::forward<F2>(other)),
+            timer_stack(std::move(_timer_stack)),
+            counter_(c),
+            exception_status_(ex)
         {}
 
-        wrap_exception(wrap_exception&& other):
-                f_(std::move(other.f_)),
-                counter_(other.counter_),
-                exception_status_(other.exception_status_)
+        wrap_execution(wrap_execution&& other):
+            f_(std::move(other.f_)),
+            timer_stack(std::move(other.timer_stack)),
+            counter_(other.counter_),
+            exception_status_(other.exception_status_)
         {}
 
         // std::function is not guaranteed to not copy the contents on move construction,
         // but the class is safe because we don't call operator() more than once on the same wrap_exceptionped task.
-        wrap_exception(const wrap_exception& other):
-                f_(other.f_),
-                counter_(other.counter_),
-                exception_status_(other.exception_status_)
+        wrap_execution(const wrap_execution& other):
+            f_(other.f_),
+            timer_stack(other.timer_stack),
+            counter_(other.counter_),
+            exception_status_(other.exception_status_)
         {}
 
         // This is where tasks of the task_group are actually executed.
@@ -316,7 +320,10 @@ public:
             if (!exception_status_) {
                 // Execute the task. Save exceptions if they occur.
                 try {
+                    auto prev_timer_stack = arb::profile::get_current_timer_stack();
+                    arb::profile::task_started(timer_stack);
                     f_();
+                    arb::profile::task_stopped(prev_timer_stack);
                 }
                 catch (...) {
                     exception_status_.set(std::current_exception());
@@ -328,50 +335,14 @@ public:
     };
 
     template <typename F>
-    class wrap_timer {
-        F f_;
-        arb::profile::timer_stack timer_stack;
-
-    public:
-      // Construct from a compatible function, atomic counter, and exception_state.
-      template <typename F2>
-      explicit wrap_timer(F2&& other, arb::profile::timer_stack _timer_stack):
-                f_(std::forward<F2>(other)),
-                timer_stack(std::move(_timer_stack))
-      {}
-
-      wrap_timer(wrap_timer&& other):
-                f_(std::move(other.f_)),
-                timer_stack(std::move(other.timer_stack))
-      {}
-
-      // std::function is not guaranteed to not copy the contents on move construction,
-      // but the class is safe because we don't call operator() more than once on the same wrap_timerped task.
-      wrap_timer(const wrap_timer& other):
-                f_(other.f_),
-                timer_stack(other.timer_stack)
-      {}
-
-      // This is where tasks of the task_group are actually executed.
-      void operator()() {
-        auto prev_timer_stack = arb::profile::get_current_timer_stack();
-        arb::profile::task_started(timer_stack);
-        f_();
-        arb::profile::task_stopped(prev_timer_stack);
-      }
-    };
-
-    template <typename F>
     using callable = typename std::decay<F>::type;
 
     template <typename F>
-    wrap_exception<callable<F>> make_wrapped_exception_function(F&& f, std::atomic<std::size_t>& c, exception_state& ex) {
-      return wrap_exception<callable<F>>(std::forward<F>(f), c, ex);
-    }
-
-    template <typename F>
-    wrap_timer<callable<F>> make_wrapped_timer_function(F&& f, arb::profile::timer_stack timer_stack) {
-        return wrap_timer<callable<F>>(std::forward<F>(f), std::move(timer_stack));
+    wrap_execution<callable<F>> make_wrapped_function(F&& f,
+                                                      arb::profile::timer_stack timer_stack,
+                                                      std::atomic<std::size_t>& c,
+                                                      exception_state& ex) {
+        return wrap_execution<callable<F>>(std::forward<F>(f), timer_stack, c, ex);
     }
 
     // Adds new tasks to be executed in the task_group. Use priority one higher
@@ -388,15 +359,13 @@ public:
     // Adds a new task with a given priority to be executed.
     template <typename F>
     void run(F&& f, int priority) {
-        running_ = true;
         ++in_flight_;
         auto timer_stack = arb::profile::get_current_timer_stack();
-        task_system_->async(priority_task{
-            make_wrapped_exception_function(
-                make_wrapped_timer_function(std::forward<F>(f), std::move(timer_stack)),
-                in_flight_,
-                exception_status_),
-            priority});
+        task_system_->async(make_wrapped_function(std::forward<F>(f),
+                                                  std::move(timer_stack),
+                                                  in_flight_,
+                                                  exception_status_),
+                            priority);
     }
 
     // Wait till all tasks in this group are done.
@@ -410,15 +379,11 @@ public:
     void wait() {
         int lowest_priority = task_system::get_task_priority() + 1;
         while (in_flight_) task_system_->try_run_task(lowest_priority);
-        running_ = false;
-
-        if (auto ex = exception_status_.reset()) {
-            std::rethrow_exception(ex);
-        }
+        if (auto ex = exception_status_.reset()) std::rethrow_exception(ex);
     }
 
     ~task_group() {
-        if (running_) std::terminate();
+        if (in_flight_) std::terminate();
     }
 };
 

@@ -128,7 +128,7 @@ TEST(task_group, test_copy) {
         g.wait();
 
         // Copy into "wrap", move wrap into a task (std::function<void()>), move into exception wrapper, and move into timer wrapper
-        EXPECT_EQ(2, nmove);
+        EXPECT_EQ(1, nmove);
         EXPECT_EQ(1, ncopy);
         reset();
     }
@@ -143,7 +143,7 @@ TEST(task_group, test_move) {
         g.run(std::move(f));
         g.wait();
 
-        // Move into wrap, move wrap into a task (std::function<void()>), move into exception wrapper, and move into timer wrapper
+        // Move into wrap, move wrap into a task (std::function<void()>), move into wrapper
         EXPECT_LE(nmove, 4);
         EXPECT_LE(ncopy, 1);
         reset();
