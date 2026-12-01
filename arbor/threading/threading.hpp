@@ -21,9 +21,7 @@
 namespace arb {
 namespace threading {
 
-using std::mutex;
-using lock = std::unique_lock<mutex>;
-using std::condition_variable;
+using lock = std::unique_lock<std::mutex>;
 using task = std::function<void()>;
 
 // Tasks with priority higher than max_async_task_priority will be run synchronously.
@@ -61,12 +59,12 @@ public:
     // returns false.
     bool try_push(task&, int priority);
 
-    // Finish popping all waiting tasks on queue then stop trying to pop
-    // new tasks
+    // Finish popping all waiting tasks on queue then stop trying to pop new
+    // tasks
     void quit();
 
     // Check whether the deques are all empty.
-    bool empty();
+    bool empty() { return size_ == 0; }
 
 private:
     // deques of pending tasks. Each deque contains tasks of a single priority.
@@ -74,9 +72,10 @@ private:
     std::array<std::deque<task>, n_priority> q_tasks_;
 
     // Lock and signal on task availability change. This is the crucial bit.
-    mutex q_mutex_;
-    condition_variable q_tasks_available_;
-
+    std::mutex q_mutex_;
+    std::condition_variable q_tasks_available_;
+    // tasks in all queues
+    std::size_t size_ = 0;
     // Flag to handle exit from all threads.
     bool quit_ = false;
 };
@@ -182,29 +181,28 @@ public:
 };
 
 class task_group {
-    // For tracking exceptions raised inside the task_system.
-    // If multiple tasks raise exceptions, any exception can be
-    // saved and returned. Once an exception has been raised, the
-    // rest of the tasks don't need to be executed, but if a few are
-    // executed anyway, that's okay.
-    // For the reset to work correctly using the relaxed memory order,
-    // it is necessary that both task_group::run and task_group::wait
-    // are synchronization points, which they are because they require
-    // mutex acquisition. The reason behind this requirement is that
-    // exception_state::reset is called at the end of task_group::wait,
-    // and we need it to actually reset exception_state::error_ before
-    // we start running any new tasks in the group.
+    // For tracking exceptions raised inside the task_system. If multiple tasks
+    // raise exceptions, any exception can be saved and returned. Once an
+    // exception has been raised, the rest of the tasks don't need to be
+    // executed, but if a few are executed anyway, that's okay.
+    //
+    // For the reset to work correctly using the relaxed memory order, it is
+    // necessary that both task_group::run and task_group::wait are
+    // synchronization points, which they are because they require mutex
+    // acquisition. The reason behind this requirement is that
+    // exception_state::reset is called at the end of task_group::wait, and we
+    // need it to actually reset exception_state::error_ before we start running
+    // any new tasks in the group.
     struct exception_state {
-        std::atomic<bool> error_{false};
+        std::atomic_flag error_ = {};
         std::exception_ptr exception_;
-        std::mutex mutex_;
 
-        operator bool() const { return error_.load(std::memory_order_relaxed); }
+        operator bool() const { return error_.test(std::memory_order_relaxed); }
 
         void set(std::exception_ptr ex) {
-            error_.store(true, std::memory_order_relaxed);
-            lock ex_lock{mutex_};
-            exception_ = std::move(ex);
+            if (!error_.test_and_set(std::memory_order_relaxed)) {
+                exception_ = std::move(ex);
+            }
         }
 
         // Clear exception state but return old state.
@@ -212,7 +210,7 @@ class task_group {
         // are no tasks in flight that reference this exception state.
         std::exception_ptr reset() {
             auto ex = std::move(exception_);
-            error_.store(false, std::memory_order_relaxed);
+            error_.clear(std::memory_order_relaxed);
             exception_ = nullptr;
             return ex;
         }
@@ -221,8 +219,9 @@ class task_group {
     // Number of tasks that are queued but not yet executed.
     std::atomic<std::size_t> in_flight_{0};
 
-    // We use a raw pointer here instead of a shared_ptr to avoid a race condition
-    // on the destruction of a task_system that would lead to a thread trying to join itself.
+    // We use a raw pointer here instead of a shared_ptr to avoid a race
+    // condition on the destruction of a task_system that would lead to a thread
+    // trying to join itself.
     task_system* task_system_;
     exception_state exception_status_;
 

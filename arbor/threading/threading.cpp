@@ -20,6 +20,7 @@ task notification_queue::try_pop(int priority) {
     if (q.empty()) return {};
     auto tsk = std::move(q.front());
     q.pop_front();
+    --size_;
     return tsk;
 }
 
@@ -34,8 +35,8 @@ task notification_queue::pop(int& priority) {
         auto res = std::move(q.front());
         q.pop_front();
         priority = pri;
+        --size_;
         return res;
-
     }
     return {};
 }
@@ -46,6 +47,7 @@ bool notification_queue::try_push(task& tsk, int priority) {
         lock q_lock{q_mutex_, std::try_to_lock};
         if (!q_lock) return false;
         q_tasks_.at(priority).push_front(std::move(tsk));
+        ++size_;
         tsk = {};
     }
     q_tasks_available_.notify_all();
@@ -57,6 +59,7 @@ void notification_queue::push(task&& tsk, int priority) {
     {
         lock q_lock{q_mutex_};
         q_tasks_.at(priority).push_front(std::move(tsk));
+        ++size_;
     }
     q_tasks_available_.notify_all();
 }
@@ -67,13 +70,6 @@ void notification_queue::quit() {
         quit_ = true;
     }
     q_tasks_available_.notify_all();
-}
-
-bool notification_queue::empty() {
-    for(const auto& q: q_tasks_) {
-        if (!q.empty()) return false;
-    }
-    return true;
 }
 
 void task_system::run(task&& tsk, int priority) {
