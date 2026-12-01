@@ -141,10 +141,10 @@ public:
 
     // Public interface: run task asynchronously if priority <= max_async_task_priority,
     // else equivalent to task_system::run(priority_task) below.
-    void async(task ptsk, int priority);
+    void async(task&& ptsk, int priority);
 
     // Public interface: run task synchronously with current task priority set.
-    void run(task ptsk, int priority);
+    void run(task&& ptsk, int priority);
 
     // The main function that all worker std::threads execute.
     // It will try to acquire a task of the highest possible of priority from all
