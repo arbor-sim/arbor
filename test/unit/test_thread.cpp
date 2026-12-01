@@ -1,9 +1,6 @@
 #include <gtest/gtest.h>
 #include "common.hpp"
 
-#include <iostream>
-#include <ostream>
-// (Pending abstraction of threading interface)
 #include <arbor/version.hpp>
 
 #include "threading/threading.hpp"
@@ -97,7 +94,7 @@ TEST(notification_queue, test_copy) {
     notification_queue q;
 
     ftor f;
-    q.push({task(f), 0});
+    q.push(task(f), 0);
 
     // Copy into new ftor and move ftor into a task (std::function<void()>)
     // move ctor is elided with some compilers
@@ -112,7 +109,7 @@ TEST(notification_queue, test_move) {
     ftor f;
 
     // Move into new ftor and move ftor into a task (std::function<void()>)
-    q.push({task(std::move(f)), 1});
+    q.push(task(std::move(f)), 1);
     EXPECT_LE(nmove, 2);
     EXPECT_LE(ncopy, 1);
     reset();

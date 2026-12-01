@@ -12,23 +12,23 @@ using namespace arb::threading::impl;
 using namespace arb::threading;
 using namespace arb;
 
-priority_task notification_queue::try_pop(int priority) {
+task notification_queue::try_pop(int priority) {
     arb_assert(priority < (int)q_tasks_.size());
     lock q_lock{q_mutex_, std::try_to_lock};
 
     if (q_lock) {
         auto& q = q_tasks_.at(priority);
         if (!q.empty()) {
-            priority_task ptsk(std::move(q.front()), priority);
+            auto tsk = std::move(q.front());
             q.pop_front();
-            return ptsk;
+            return tsk;
         }
     }
 
     return {};
 }
 
-priority_task notification_queue::pop() {
+task notification_queue::pop(int& priority) {
     lock q_lock{q_mutex_};
 
     while (empty() && !quit_) {
@@ -37,30 +37,32 @@ priority_task notification_queue::pop() {
     for (int pri = n_priority-1; pri>=0; --pri) {
         auto& q = q_tasks_.at(pri);
         if (!q.empty()) {
-            priority_task ptsk{std::move(q.front()), pri};
+            auto res = std::move(q.front());
             q.pop_front();
-            return ptsk;
+            priority = pri;
+            return res;
         }
     }
     return {};
 }
 
-bool notification_queue::try_push(priority_task& ptsk) {
-    arb_assert(ptsk.priority < (int)q_tasks_.size());
+bool notification_queue::try_push(task& tsk, int priority) {
+    arb_assert(priority < (int)q_tasks_.size());
     {
         lock q_lock{q_mutex_, std::try_to_lock};
         if (!q_lock) return false;
-        q_tasks_.at(ptsk.priority).push_front(ptsk.release());
+        q_tasks_.at(priority).push_front(std::move(tsk));
+        tsk = {};
     }
     q_tasks_available_.notify_all();
     return true;
 }
 
-void notification_queue::push(priority_task&& ptsk) {
-    arb_assert(ptsk.priority < (int)q_tasks_.size());
+void notification_queue::push(task&& tsk, int priority) {
+    arb_assert(priority < (int)q_tasks_.size());
     {
         lock q_lock{q_mutex_};
-        q_tasks_.at(ptsk.priority).push_front(ptsk.release());
+        q_tasks_.at(priority).push_front(std::move(tsk));
     }
     q_tasks_available_.notify_all();
 }
@@ -80,12 +82,12 @@ bool notification_queue::empty() {
     return true;
 }
 
-void task_system::run(priority_task ptsk) {
-    arb_assert(ptsk);
+void task_system::run(task tsk, int priority) {
+    arb_assert(tsk);
     auto guard = util::on_scope_exit([pri = current_task_priority_] { current_task_priority_ = pri; });
 
-    current_task_priority_ = ptsk.priority;
-    ptsk.run();
+    current_task_priority_ = priority;
+    tsk();
 }
 
 void task_system::run_tasks_loop(int index) {
@@ -93,21 +95,22 @@ void task_system::run_tasks_loop(int index) {
     current_task_queue_ = index;
     if (bind_) set_affinity(index, count_, affinity_kind::thread);
     while (true) {
-        priority_task ptsk;
+        task tsk;
+        int priority = -1;
         // Loop over the levels of priority starting from highest to lowest
         for (int pri = n_priority-1; pri>=0; --pri) {
             // Loop over the threads trying to pop a task of the requested priority.
             for (unsigned n = 0; n<count_; ++n) {
-                ptsk = q_[(index + n) % count_].try_pop(pri);
-                if (ptsk) break;
+                tsk = q_[(index + n) % count_].try_pop(pri);
+                if (tsk) break;
             }
-            if (ptsk) break;
+            if (tsk) break;
         }
         // If a task can not be acquired, force a pop from the queue. This is a blocking action.
-        if (!ptsk) ptsk = q_[index].pop();
-        if (!ptsk) break;
+        if (!tsk) tsk = q_[index].pop(priority);
+        if (!tsk) break;
 
-        run(std::move(ptsk));
+        run(std::move(tsk), priority);
     }
 }
 
@@ -120,7 +123,7 @@ void task_system::try_run_task(int lowest_priority) {
         // Loop over the threads trying to pop a task of the requested priority.
         for (unsigned n = 0; n != count_; n++) {
             if (auto ptsk = q_[(i + n) % count_].try_pop(pri)) {
-                run(std::move(ptsk));
+                run(std::move(ptsk), pri);
                 return;
             }
         }
@@ -166,17 +169,17 @@ task_system::~task_system() {
     for (auto& e: threads_) e.join();
 }
 
-void task_system::async(priority_task ptsk) {
-    if (ptsk.priority>=n_priority) {
-        run(std::move(ptsk));
+void task_system::async(task tsk, int priority) {
+    if (priority>=n_priority) {
+        run(std::move(tsk), priority);
     }
     else {
-        arb_assert(ptsk.priority < (int)index_.size());
-        auto i = index_[ptsk.priority]++;
+        arb_assert(priority < (int)index_.size());
+        auto i = index_[priority]++;
         for (unsigned n = 0; n != count_; n++) {
-            if (q_[(i + n) % count_].try_push(ptsk)) return;
+            if (q_[(i + n) % count_].try_push(tsk, priority)) return;
         }
-        q_[i % count_].push(std::move(ptsk));
+        q_[i % count_].push(std::move(tsk), priority);
     }
 }
 

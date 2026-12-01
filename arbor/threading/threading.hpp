@@ -29,47 +29,6 @@ using task = std::function<void()>;
 // Tasks with priority higher than max_async_task_priority will be run synchronously.
 constexpr int max_async_task_priority = 1;
 
-// Wrap task and priority; provide move/release/reset operations and reset on run()
-// to help ensure no wrapped task is run twice.
-struct priority_task {
-    task t;
-    int priority = -1;
-
-    priority_task() = default;
-    priority_task(task&& t, int priority): t(std::move(t)), priority(priority) {}
-
-    priority_task(priority_task&& other) noexcept {
-        std::swap(t, other.t);
-        priority = other.priority;
-    }
-
-    priority_task& operator=(priority_task&& other) noexcept {
-        reset();
-        std::swap(t, other.t);
-        priority = other.priority;
-        return *this;
-    }
-
-    priority_task(const priority_task&) = delete;
-    priority_task& operator=(const priority_task&) = delete;
-
-    explicit operator bool() const noexcept { return static_cast<bool>(t); }
-
-    void run() {
-        release()();
-    }
-
-    task release() {
-        task u = std::move(t);
-        reset();
-        return u;
-    }
-
-    void reset() noexcept {
-        t = nullptr;
-    }
-};
-
 namespace impl {
 
 class ARB_ARBOR_API notification_queue {
@@ -82,25 +41,25 @@ public:
     // successfully, and the deque containing the tasks of the requested
     // priority is not empty; pops a task from that deque and returns it.
     // Otherwise returns an empty task.
-    priority_task try_pop(int priority);
+    task try_pop(int priority);
 
     // Acquires the lock and pops a task from the highest priority deque
     // that is not empty. If all deques are empty, it waits for a task to
     // be enqueued. If after a task is enqueued, it still can't acquire it
     // (because it was popped by another thread), returns an empty task.
     // If quit_ is set and the deques are all empty, returns an empty task.
-    priority_task pop();
+    task pop(int& priority);
 
     // Acquires the lock and pushes the task into the deque containing
     // tasks of the same priority, then notifies the condition variable to
     // awaken waiting threads.
-    void push(priority_task&&);
+    void push(task&&, int priority);
 
     // Tries to acquire the lock: if successful, pushes the task onto the
     // deque containing tasks of the same priority, notifies the condition
     // variable to awaken waiting threads and returns true. If unsuccessful
     // returns false.
-    bool try_push(priority_task&);
+    bool try_push(task&, int priority);
 
     // Finish popping all waiting tasks on queue then stop trying to pop
     // new tasks
@@ -182,14 +141,10 @@ public:
 
     // Public interface: run task asynchronously if priority <= max_async_task_priority,
     // else equivalent to task_system::run(priority_task) below.
-    void async(priority_task ptsk);
+    void async(task ptsk, int priority);
 
     // Public interface: run task synchronously with current task priority set.
-    void run(priority_task ptsk);
-
-    // Convenience interfaces with priority parameter:
-    void async(task t, int priority) { async({std::move(t), priority}); }
-    void run(task t, int priority) { run({std::move(t), priority}); }
+    void run(task ptsk, int priority);
 
     // The main function that all worker std::threads execute.
     // It will try to acquire a task of the highest possible of priority from all
