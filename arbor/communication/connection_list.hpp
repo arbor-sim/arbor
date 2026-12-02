@@ -59,6 +59,7 @@ struct connections_list {
         weights.clear();
         min_weights.clear();
         delays.clear();
+        first_occurence.clear();
         size_ = 0;
     }
 
