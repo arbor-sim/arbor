@@ -194,8 +194,8 @@ class task_group {
     // need it to actually reset exception_state::error_ before we start running
     // any new tasks in the group.
     struct exception_state {
-        std::atomic_flag error_ = {};
-        std::exception_ptr exception_;
+        std::atomic_flag error_ = ATOMIC_FLAG_INIT;
+        std::exception_ptr exception_ = {};
 
         operator bool() const { return error_.test(std::memory_order_relaxed); }
 
@@ -222,7 +222,7 @@ class task_group {
     // We use a raw pointer here instead of a shared_ptr to avoid a race
     // condition on the destruction of a task_system that would lead to a thread
     // trying to join itself.
-    task_system* task_system_;
+    task_system* task_system_ = nullptr;
     exception_state exception_status_;
 
 public:
@@ -242,12 +242,11 @@ public:
 
     public:
         // Construct from a compatible function, atomic counter, and exception_state.
-        template <typename F2>
-        explicit wrap_execution(F2&& other,
-                                arb::profile::timer_stack _timer_stack,
+        explicit wrap_execution(F&& other,
+                                arb::profile::timer_stack&& _timer_stack,
                                 std::atomic<std::size_t>& c,
                                 exception_state& ex):
-            f_(std::forward<F2>(other)),
+            f_(std::move(other)),
             timer_stack(std::move(_timer_stack)),
             counter_(c),
             exception_status_(ex)
@@ -274,7 +273,9 @@ public:
             if (!exception_status_) {
                 // Execute the task. Save exceptions if they occur.
                 try {
-                    auto prev_timer_stack = arb::profile::get_current_timer_stack();
+                    // NOTE: We need to copy this (bad), since a reference would be invalid
+                    // by the time we get to task_stopped below.
+                    const auto prev_timer_stack = arb::profile::get_current_timer_stack();
                     arb::profile::task_started(timer_stack);
                     f_();
                     arb::profile::task_stopped(prev_timer_stack);
@@ -293,10 +294,10 @@ public:
 
     template <typename F>
     wrap_execution<callable<F>> make_wrapped_function(F&& f,
-                                                      arb::profile::timer_stack timer_stack,
+                                                      arb::profile::timer_stack&& timer_stack,
                                                       std::atomic<std::size_t>& c,
                                                       exception_state& ex) {
-        return wrap_execution<callable<F>>(std::forward<F>(f), timer_stack, c, ex);
+        return wrap_execution<callable<F>>(std::forward<F>(f), std::move(timer_stack), c, ex);
     }
 
     // Adds new tasks to be executed in the task_group. Use priority one higher
