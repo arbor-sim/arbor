@@ -242,7 +242,7 @@ public:
 
     public:
         // Construct from a compatible function, atomic counter, and exception_state.
-        explicit wrap_execution(F&& other,
+        explicit wrap_execution(auto&& other,
                                 arb::profile::timer_stack&& _timer_stack,
                                 std::atomic<std::size_t>& c,
                                 exception_state& ex):

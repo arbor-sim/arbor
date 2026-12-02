@@ -23,13 +23,9 @@ struct ftor {
 
     ftor() {}
 
-    ftor(ftor&& other) {
-        ++nmove;
-    }
+    ftor(ftor&& other) { ++nmove; }
 
-    ftor(const ftor& other) {
-        ++ncopy;
-    }
+    ftor(const ftor& other) { ++ncopy; }
 
     void operator()() const {}
 };
@@ -124,9 +120,9 @@ TEST(task_group, test_copy) {
         g.run(f);
         g.wait();
 
-        // Copy into "wrap", move wrap into a task (std::function<void()>), move into exception wrapper, and move into timer wrapper
-        EXPECT_EQ(1, nmove);
-        EXPECT_EQ(1, ncopy);
+        // Copy into "wrap", move wrap into a task (std::function<void()>) and move into wrapper
+        EXPECT_EQ(2, nmove);
+        EXPECT_EQ(0, ncopy);
         reset();
     }
 }
@@ -141,8 +137,8 @@ TEST(task_group, test_move) {
         g.wait();
 
         // Move into wrap, move wrap into a task (std::function<void()>), move into wrapper
-        EXPECT_LE(nmove, 4);
-        EXPECT_LE(ncopy, 1);
+        EXPECT_EQ(nmove, 2);
+        EXPECT_EQ(ncopy, 0);
         reset();
     }
 }
