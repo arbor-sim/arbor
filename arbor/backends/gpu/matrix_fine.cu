@@ -45,35 +45,36 @@ void assemble_matrix_fine(
 
 /// GPU implementation of Hines Matrix solver.
 /// Fine-grained tree based solver.
-/// Each block solves a set of matricesb iterating over the levels of matrix
+///
+/// Each block solves a set of matrices by iterating over the levels of matrix
 /// and perfoming a backward and forward substitution. On each level one thread
 /// gets assigned to one branch on this level of a matrix and solves and
 /// performs the substitution. Afterwards all threads continue on the next
 /// level.
-/// To avoid idle threads, one should try that on each level, there is a similar
-/// number of branches.
+///
+/// To avoid idle threads, it is best that there is a similar number of branches
+/// at each level.
 ///
 /// The backward pass merges a branch's final addend into its parent branch
-/// without the unordered atomic accumulation that made results depend on
-/// thread arrival order (Arbor issue #1059). Levels where every parent has
-/// at most one contributor merge directly, which cannot race. All other
-/// levels stage the addends in shared memory, then one thread per parent
-/// branch folds its whole contributor list in a fixed order given by a
-/// per-level CSR table (contributors sorted by ascending start CV index).
-/// Merged sums therefore depend only on the matrix, not on scheduling nor on
-/// how cells were packed into blocks.
+/// without the unordered atomic accumulation that made results depend on thread
+/// arrival order (Arbor issue #1059). Levels where every parent has at most one
+/// contributor merge directly, which cannot race. All other levels stage the
+/// addends in shared memory, then one thread per parent branch folds its whole
+/// contributor list in a fixed order given by a per-level CSR table
+/// (contributors sorted by ascending start CV index). Merged sums therefore
+/// depend only on the matrix, not on scheduling nor on how cells were packed
+/// into blocks.
 template <typename T>
 __global__
-void solve_matrix_fine(
-    T* __restrict__ const rhs,
-    T* __restrict__ const d,
-    const T* __restrict__ const u,
-    const level_metadata* __restrict__ const level_meta,
-    const arb_index_type* __restrict__ const level_lengths,
-    const arb_index_type* __restrict__ const level_parents,
-    const arb_index_type* __restrict__ const block_index,
-    const arb_index_type* __restrict__ const num_matrix, // number of packed matrices = number of cells
-    const arb_index_type* __restrict__ const merge_data) // CSR tables, one per non-root level
+void solve_matrix_fine(T* __restrict__ const rhs,
+                       T* __restrict__ const d,
+                       const T* __restrict__ const u,
+                       const level_metadata* __restrict__ const level_meta,
+                       const arb_index_type* __restrict__ const level_lengths,
+                       const arb_index_type* __restrict__ const level_parents,
+                       const arb_index_type* __restrict__ const block_index,
+                       const arb_index_type* __restrict__ const num_matrix, // number of packed matrices = number of cells
+                       const arb_index_type* __restrict__ const merge_data) // CSR tables, one per non-root level
 {
     // Upper bound on level width: max_branches_per_level, hard-coded at
     // construction (matrix_state_fine.hpp), equals the launch block size.
@@ -117,7 +118,6 @@ void solve_matrix_fine(
         if (tid < width) {
             const unsigned len = lvl_lengths[tid];
             unsigned pos = lvl_meta.matrix_data_index + tid;
-
             // Zero diagonal term implies dt==0; just leave rhs (for whole matrix)
             // alone in that case.
 
@@ -126,38 +126,39 @@ void solve_matrix_fine(
             // cells require more time steps than others, but we have to solve
             // all the matrices at the same time. When a cell finishes, we put a
             // `0` on the diagonal to mark that it should not be solved for.
-            if (d[pos]!=0) {
-                // each branch perform substitution
-                for (unsigned i=0; i<len-1; ++i) {
-                    const unsigned next_pos = pos + width;
-                    const auto d_next = d[next_pos];
-                    const auto rhs_next = rhs[next_pos];
-                    const T factor = -u[pos]/d[pos];
-                    d[next_pos] = fma(factor, u[pos], d_next);
-                    rhs[next_pos] = fma(factor, rhs[pos], rhs_next);
-                    pos = next_pos;
-                }
-                // The update for the parent node of this branch.
-                const T factor = -u[pos] / d[pos];
-                const T add_d   = factor*u[pos];
-                const T add_rhs = factor*rhs[pos];
-                if (merge_index == no_merge_csr) {
-                    // Single-contributor parent: merge in place.
-                    const unsigned p = next_lvl_meta.matrix_data_index + lvl_parents[tid];
-                    d[p]   += add_d;
-                    rhs[p] += add_rhs;
-                }
-                else {
-                    s_add_d[tid]   = add_d;
-                    s_add_rhs[tid] = add_rhs;
-                }
+            // each branch perform substitution
+            for (unsigned i=0; i<len-1; ++i) {
+                const unsigned next_pos = pos + width;
+                const auto d_next = d[next_pos];
+                const auto rhs_next = rhs[next_pos];
+                const T factor = -u[pos]/d[pos];
+                d[next_pos] = fma(factor, u[pos], d_next);
+                rhs[next_pos] = fma(factor, rhs[pos], rhs_next);
+                pos = next_pos;
             }
-            else if (merge_index != no_merge_csr) {
-                // A skipped branch contributes nothing, and phase B adds
-                // exactly what it finds staged here.
-                s_add_d[tid]   = T(0);
-                s_add_rhs[tid] = T(0);
+            // The update for the parent node of this branch.
+            const T factor = -u[pos] / d[pos];
+            const T add_d   = factor*u[pos];
+            const T add_rhs = factor*rhs[pos];
+            if (merge_index == no_merge_csr) {
+                // Single-contributor parent: merge in place.
+                const unsigned p = next_lvl_meta.matrix_data_index + lvl_parents[tid];
+                d[p]   += add_d;
+                rhs[p] += add_rhs;
             }
+            else {
+                s_add_d[tid]   = add_d;
+                s_add_rhs[tid] = add_rhs;
+            }
+            // Update d and rhs at the parent node of this branch.
+            // A parent may have more than one contributing to it, so we use
+            // atomic updates to avoid races conditions.
+            const unsigned parent_index = next_lvl_meta.matrix_data_index;
+            const unsigned p = parent_index + lvl_parents[tid];
+
+            const T factor = -u[pos] / d[pos];
+            gpu_atomic_add(d + p, factor*u[pos]);
+            gpu_atomic_add(rhs + p, factor*rhs[pos]);
         }
         __syncthreads();
 
@@ -207,29 +208,27 @@ void solve_matrix_fine(
             const unsigned len = lvl_lengths[tid];
             unsigned pos = last_lvl_meta.matrix_data_index + tid;
 
-            if (d[pos]!=0) {
-                // backward
-                for (unsigned i=0; i<len-1; ++i) {
-                    const unsigned next_pos = pos + width;
-                    const T factor = -u[pos] / d[pos];
-                    const auto rhs_next = rhs[next_pos];
-                    const auto d_next = d[next_pos];
-                    d[next_pos]   = fma(factor, u[pos], d_next);
-                    rhs[next_pos] = fma(factor, rhs[pos], rhs_next);
-                    pos = next_pos;
-                }
+            // backward
+            for (unsigned i=0; i<len-1; ++i) {
+                const unsigned next_pos = pos + width;
+                const T factor = -u[pos] / d[pos];
+                const auto rhs_next = rhs[next_pos];
+                const auto d_next = d[next_pos];
+                d[next_pos]   = fma(factor, u[pos], d_next);
+                rhs[next_pos] = fma(factor, rhs[pos], rhs_next);
+                pos = next_pos;
+            }
 
-                auto rhsp = rhs[pos] / d[pos];
+            auto rhsp = rhs[pos] / d[pos];
+            rhs[pos] = rhsp;
+            pos -= width;
+
+            // forward
+            for (unsigned i=0; i<len-1; ++i) {
+                rhsp = rhs[pos] - u[pos]*rhsp;
+                rhsp /= d[pos];
                 rhs[pos] = rhsp;
                 pos -= width;
-
-                // forward
-                for (unsigned i=0; i<len-1; ++i) {
-                    rhsp = rhs[pos] - u[pos]*rhsp;
-                    rhsp /= d[pos];
-                    rhs[pos] = rhsp;
-                    pos -= width;
-                }
             }
         }
     }
@@ -257,17 +256,15 @@ void solve_matrix_fine(
             const unsigned len = lvl_lengths[tid];
             unsigned pos = lvl_meta.matrix_data_index + (len-1)*width + tid;
 
-            if (d[pos]!=0) {
-                // Load the rhs value for the parent node of this branch.
-                const unsigned p = parent_index + lvl_parents[tid];
-                T rhsp = rhs[p];
-                // each branch perform substitution
-                for (unsigned i=0; i<len; ++i) {
-                    rhsp = rhs[pos] - u[pos]*rhsp;
-                    rhsp /= d[pos];
-                    rhs[pos] = rhsp;
-                    pos -= width;
-                }
+            // Load the rhs value for the parent node of this branch.
+            const unsigned p = parent_index + lvl_parents[tid];
+            T rhsp = rhs[p];
+            // each branch perform substitution
+            for (unsigned i=0; i<len; ++i) {
+                rhsp = rhs[pos] - u[pos]*rhsp;
+                rhsp /= d[pos];
+                rhs[pos] = rhsp;
+                pos -= width;
             }
         }
     }
