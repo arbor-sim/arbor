@@ -281,44 +281,6 @@ time_type communicator::min_delay() {
     return res;
 }
 
-gathered_vector<spike>
-generate_all_to_all_vector(const std::vector<spike>& spikes,
-                           const std::unordered_map<cell_member_type, std::vector<cell_size_type>>& src_ranks,
-                           std::size_t num_domains) {
-
-    using count_type = gathered_vector<spike>::count_type;
-    // count outgoing spikes per rank
-    std::vector<count_type> offsets(num_domains + 1, 0);
-    for (const auto& spk: spikes) {
-        auto ranks = src_ranks.find(spk.source);
-        if (ranks != src_ranks.end()) {
-            for (auto rank: ranks->second) {
-                ++offsets[rank + 1];
-            }
-        }
-    }
-
-    // make partition so we can sort the spikes into bins
-    std::partial_sum(offsets.begin(), offsets.end(),
-                     offsets.begin());
-    auto size = offsets.back();
-
-    // we have the sizes per rank to send to, so deal spikes into bins.
-    std::vector<spike> spikes_per_rank(size);
-    auto rank_indices = offsets;
-    for (const auto& spk: spikes) {
-        auto ranks = src_ranks.find(spk.source);
-        if (ranks != src_ranks.end()) {
-            for (auto rank: ranks->second) {
-                auto& index = rank_indices[rank];
-                spikes_per_rank[index] = spk;
-                ++index;
-            }
-        }
-    }
-    return {std::move(spikes_per_rank), std::move(offsets)};
-}
-
 communicator::spikes
 communicator::exchange(std::vector<spike>& local_spikes) {
     PE(exchange);
