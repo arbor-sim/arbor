@@ -64,7 +64,10 @@ public:
     void quit();
 
     // Check whether the deques are all empty.
-    bool empty() { return size_ == 0; }
+    bool empty() {
+        lock q_lock{q_mutex_};
+        return size_ == 0;
+    }
 
 private:
     // deques of pending tasks. Each deque contains tasks of a single priority.
@@ -246,7 +249,7 @@ public:
                                 arb::profile::timer_stack&& _timer_stack,
                                 std::atomic<std::size_t>& c,
                                 exception_state& ex):
-            f_(std::move(other)),
+            f_(std::forward<decltype(other)>(other)),
             timer_stack(std::move(_timer_stack)),
             counter_(c),
             exception_status_(ex)

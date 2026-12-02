@@ -305,15 +305,16 @@ TEST(test_exception, post_exception_state) {
 // testing::KilledBySignal is POSIX-only; not available on Windows.
 #ifndef _WIN32
 TEST(test_exception, terminate_if_no_wait_DeathTest) {
+    using namespace std::chrono_literals;
     testing::FLAGS_gtest_death_test_style = "threadsafe";
 
     auto run_terminate_test = [](int nthread) {
         task_system ts(nthread);
         task_group g(&ts);
 
-        g.run([] {});
-        g.run([] {});
-        g.run([] {});
+        g.run([] { std::this_thread::sleep_for(1000ms); });
+        g.run([] { std::this_thread::sleep_for(1000ms); });
+        g.run([] { std::this_thread::sleep_for(1000ms); });
     };
 
     for (int n: {1, 2, 16}) {

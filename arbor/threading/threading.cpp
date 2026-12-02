@@ -26,8 +26,7 @@ task notification_queue::try_pop(int priority) {
 
 task notification_queue::pop(int& priority) {
     lock q_lock{q_mutex_};
-
-    while (empty() && !quit_) q_tasks_available_.wait(q_lock);
+    while (size_ == 0 && !quit_) q_tasks_available_.wait(q_lock);
 
     for (int pri = n_priority - 1; pri >= 0; --pri) {
         auto& q = q_tasks_.at(pri);
