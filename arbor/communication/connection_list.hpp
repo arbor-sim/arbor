@@ -25,8 +25,8 @@ struct connections_list {
         auto min_weight = std::numeric_limits<float>::max();
         for (const auto& con: cons) {
             auto key = std::bit_cast<std::uint64_t>(con.source);
-            if (!lut.contains(key)) lut.emplace(key, std::make_pair(size_, size_));
-            lut[key].second += 1;
+            const auto& [it, _ins] = lut.try_emplace(key, std::make_pair(size_, size_));
+            it->second.second +=1;
             idx_on_domain.push_back(con.index_on_domain);
             dests.push_back(con.target);
             if (con.weight < min_weight) min_weight = con.weight;
