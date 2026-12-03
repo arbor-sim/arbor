@@ -1,7 +1,6 @@
 #pragma once
 
 #include <algorithm>
-#include <iostream>
 #include <type_traits>
 #include <vector>
 #include <cstddef>
@@ -14,7 +13,6 @@
 #include <arbor/communication/mpi_error.hpp>
 
 #include "communication/gathered_vector.hpp"
-#include "profile/profiler_macro.hpp"
 #include "util/rangeutil.hpp"
 #include "util/partition.hpp"
 
@@ -106,9 +104,9 @@ inline std::vector<std::string> gather(std::string str, int root, MPI_Comm comm)
     // their interfaces.
     std::string::value_type* ptr = const_cast<std::string::value_type*>(str.data());
     MPI_OR_THROW(MPI_Gatherv,
-            ptr, counts[rank(comm)], traits::mpi_type(),                       // send
-            buffer.data(), counts.data(), displs.data(), traits::mpi_type(),   // receive
-            root, comm);
+                 ptr, counts[rank(comm)], traits::mpi_type(),                       // send
+                 buffer.data(), counts.data(), displs.data(), traits::mpi_type(),   // receive
+                 root, comm);
 
     // Unpack the raw string data into a vector of strings.
     std::vector<std::string> result;
@@ -158,7 +156,7 @@ inline std::vector<std::string> gather_all(const std::vector<std::string>& value
     // Cast to ptr
     // const_cast required for MPI implementations that don't use const* in
     // their interfaces.
-    std::string::value_type* ptr = const_cast<std::string::value_type*>(values_concat.data());
+    auto* ptr = const_cast<std::string::value_type*>(values_concat.data());
     MPI_OR_THROW(MPI_Allgatherv,
                  ptr, counts_total[rank(comm)], traits::mpi_type(),  // send buffer
                  buffer.data(), counts_total.data(), displs_total.data(), traits::mpi_type(), // receive buffer
@@ -169,8 +167,8 @@ inline std::vector<std::string> gather_all(const std::vector<std::string>& value
     string_buffer.reserve(counts_individual.size());
 
     auto displs_individual_part = util::make_partition(displs_individual, counts_individual);
-    for (const auto& str_range: displs_individual_part) {
-        string_buffer.emplace_back(buffer.begin()+str_range.first, buffer.begin()+str_range.second);
+    for (const auto& [lo, hi]: displs_individual_part) {
+        string_buffer.emplace_back(buffer.begin() + lo, buffer.begin() + hi);
     }
 
     return string_buffer;
@@ -181,7 +179,9 @@ std::vector<std::vector<T>> gather_all(const std::vector<std::vector<T>>& values
 
     // Vector of individual vector sizes
     std::vector<unsigned long> internal_sizes(values.size());
-    std::transform(values.begin(), values.end(), internal_sizes.begin(), [](const auto& val){return int(val.size());});
+    std::transform(values.begin(), values.end(),
+                   internal_sizes.begin(),
+                   [](const auto& val){ return int(val.size()); });
 
     auto counts_internal = gather_all(internal_sizes, comm);
     std::vector<unsigned long> displs_internal;
@@ -200,9 +200,9 @@ std::vector<std::vector<T>> gather_all(const std::vector<std::vector<T>>& values
     std::vector<std::vector<T>> global_vec;
     global_vec.reserve(displs_internal_part.size());
 
-    for (const auto& internal_vec_range: displs_internal_part) {
-        global_vec.emplace_back(global_vec_concat.begin()+internal_vec_range.first,
-                                global_vec_concat.begin()+internal_vec_range.second);
+    for (const auto& [lo, hi]: displs_internal_part) {
+        global_vec.emplace_back(global_vec_concat.begin() + lo,
+                                global_vec_concat.begin() + hi);
     }
 
     return global_vec;
@@ -215,23 +215,21 @@ gathered_vector<T> gather_all_with_partition(const std::vector<T>& values, MPI_C
     using count_type = typename gathered_vector<T>::count_type;
     using traits = mpi_traits<T>;
 
-    // We have to use int for the count and displs vectors instead
-    // of count_type because these are used as arguments to MPI_Allgatherv
-    // which expects int arguments.
-    std::vector<int> counts, displs;
-    counts = gather_all(int(values.size()), comm);
-    for (auto& c : counts) {
-        c *= traits::count();
-    }
+    // We have to use int for the count and displs vectors instead of count_type
+    // because these are used as arguments to MPI_Allgatherv which expects int
+    // arguments.
+    auto counts = gather_all(int(values.size()), comm);
+    for (auto& c: counts) c *= traits::count();
+    std::vector<int> displs;
     util::make_partition(displs, counts);
 
     std::vector<T> buffer(displs.back()/traits::count());
 
     MPI_OR_THROW(MPI_Allgatherv,
-            // const_cast required for MPI implementations that don't use const* in their interfaces
-            const_cast<T*>(values.data()), counts[rank(comm)], traits::mpi_type(), // send buffer
-            buffer.data(), counts.data(), displs.data(), traits::mpi_type(), // receive buffer
-            comm);
+                 // const_cast required for MPI implementations that don't use const* in their interfaces
+                 const_cast<T*>(values.data()), counts[rank(comm)], traits::mpi_type(), // send buffer
+                 buffer.data(), counts.data(), displs.data(), traits::mpi_type(), // receive buffer
+                 comm);
 
     for (auto& d: displs) d /= traits::count();
 
@@ -339,10 +337,10 @@ T reduce(T value, MPI_Op op, MPI_Comm comm) {
 }
 
 inline std::vector<MPI_Request> isend(std::size_t num_bytes,
-    const void* data,
-    int dest,
-    int tag,
-    MPI_Comm comm) {
+                                      const void* data,
+                                      int dest,
+                                      int tag,
+                                      MPI_Comm comm) {
     constexpr std::size_t max_msg_size = static_cast<std::size_t>(std::numeric_limits<int>::max());
 
     std::vector<MPI_Request> requests;
@@ -363,10 +361,10 @@ inline std::vector<MPI_Request> isend(std::size_t num_bytes,
 }
 
 inline std::vector<MPI_Request> irecv(std::size_t num_bytes,
-    void* data,
-    int source,
-    int tag,
-    MPI_Comm comm) {
+                                      void* data,
+                                      int source,
+                                      int tag,
+                                      MPI_Comm comm) {
     constexpr std::size_t max_msg_size = static_cast<std::size_t>(std::numeric_limits<int>::max());
 
     std::vector<MPI_Request> requests;
