@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 
+import copy
 import unittest
 import arbor as A
 from arbor import units as U
@@ -11,6 +12,22 @@ TODO: Coverage for more than just i_clamp.
 
 
 class TestDecorClasses(unittest.TestCase):
+    def test_decor_copy(self):
+        decor = A.decor()
+        decor.paint("(all)", A.density("pas"))
+
+        for copier in (copy.copy, copy.deepcopy, A.decor):
+            with self.subTest(copier=copier):
+                clone = copier(decor)
+                self.assertIsNot(clone, decor)
+                self.assertEqual(len(clone.paintings()), 1)
+                region, mechanism = clone.paintings()[0]
+                self.assertEqual(region, "(all)")
+                self.assertEqual(mechanism.mech.name, "pas")
+                clone.paint("(all)", A.density("hh"))
+                self.assertEqual(len(clone.paintings()), 2)
+                self.assertEqual(len(decor.paintings()), 1)
+
     def test_i_clamp(self):
         # Constant amplitude i_clamp:
         clamp = A.i_clamp(10 * U.nA)
