@@ -1,5 +1,6 @@
 #include <limits>
 #include <string>
+#include <vector>
 
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
@@ -97,6 +98,14 @@ void register_domain_decomposition(pybind11::module& m) {
             "Total number of cell groups in the local domain.")
         .def_property_readonly("groups", &arb::domain_decomposition::groups,
             "Descriptions of the cell groups on the local domain.")
+        .def("local_gids", [](const arb::domain_decomposition& d) {
+            std::vector<arb::cell_gid_type> gids;
+            gids.reserve(d.num_local_cells());
+            for (const auto& group: d.groups()) {
+                gids.insert(gids.end(), group.gids.begin(), group.gids.end());
+            }
+            return gids;
+        }, "Return the global cell identifiers on the local domain in group order.")
         .def("__str__",  &dd_string)
         .def("__repr__", &dd_string);
 
