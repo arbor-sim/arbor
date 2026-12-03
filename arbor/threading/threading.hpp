@@ -21,54 +21,11 @@
 namespace arb {
 namespace threading {
 
-using std::mutex;
-using lock = std::unique_lock<mutex>;
-using std::condition_variable;
+using lock = std::unique_lock<std::mutex>;
 using task = std::function<void()>;
 
 // Tasks with priority higher than max_async_task_priority will be run synchronously.
 constexpr int max_async_task_priority = 1;
-
-// Wrap task and priority; provide move/release/reset operations and reset on run()
-// to help ensure no wrapped task is run twice.
-struct priority_task {
-    task t;
-    int priority = -1;
-
-    priority_task() = default;
-    priority_task(task&& t, int priority): t(std::move(t)), priority(priority) {}
-
-    priority_task(priority_task&& other) noexcept {
-        std::swap(t, other.t);
-        priority = other.priority;
-    }
-
-    priority_task& operator=(priority_task&& other) noexcept {
-        reset();
-        std::swap(t, other.t);
-        priority = other.priority;
-        return *this;
-    }
-
-    priority_task(const priority_task&) = delete;
-    priority_task& operator=(const priority_task&) = delete;
-
-    explicit operator bool() const noexcept { return static_cast<bool>(t); }
-
-    void run() {
-        release()();
-    }
-
-    task release() {
-        task u = std::move(t);
-        reset();
-        return u;
-    }
-
-    void reset() noexcept {
-        t = nullptr;
-    }
-};
 
 namespace impl {
 
@@ -82,32 +39,35 @@ public:
     // successfully, and the deque containing the tasks of the requested
     // priority is not empty; pops a task from that deque and returns it.
     // Otherwise returns an empty task.
-    priority_task try_pop(int priority);
+    task try_pop(int priority);
 
     // Acquires the lock and pops a task from the highest priority deque
     // that is not empty. If all deques are empty, it waits for a task to
     // be enqueued. If after a task is enqueued, it still can't acquire it
     // (because it was popped by another thread), returns an empty task.
     // If quit_ is set and the deques are all empty, returns an empty task.
-    priority_task pop();
+    task pop(int& priority);
 
     // Acquires the lock and pushes the task into the deque containing
     // tasks of the same priority, then notifies the condition variable to
     // awaken waiting threads.
-    void push(priority_task&&);
+    void push(task&&, int priority);
 
     // Tries to acquire the lock: if successful, pushes the task onto the
     // deque containing tasks of the same priority, notifies the condition
     // variable to awaken waiting threads and returns true. If unsuccessful
     // returns false.
-    bool try_push(priority_task&);
+    bool try_push(task&, int priority);
 
-    // Finish popping all waiting tasks on queue then stop trying to pop
-    // new tasks
+    // Finish popping all waiting tasks on queue then stop trying to pop new
+    // tasks
     void quit();
 
     // Check whether the deques are all empty.
-    bool empty();
+    bool empty() {
+        lock q_lock{q_mutex_};
+        return size_ == 0;
+    }
 
 private:
     // deques of pending tasks. Each deque contains tasks of a single priority.
@@ -115,9 +75,10 @@ private:
     std::array<std::deque<task>, n_priority> q_tasks_;
 
     // Lock and signal on task availability change. This is the crucial bit.
-    mutex q_mutex_;
-    condition_variable q_tasks_available_;
-
+    std::mutex q_mutex_;
+    std::condition_variable q_tasks_available_;
+    // tasks in all queues
+    std::size_t size_ = 0;
     // Flag to handle exit from all threads.
     bool quit_ = false;
 };
@@ -125,7 +86,6 @@ private:
 }// namespace impl
 
 class ARB_ARBOR_API task_system {
-private:
     static constexpr unsigned nil = static_cast<unsigned>(-1);
 
     // Number of notification queues.
@@ -183,14 +143,10 @@ public:
 
     // Public interface: run task asynchronously if priority <= max_async_task_priority,
     // else equivalent to task_system::run(priority_task) below.
-    void async(priority_task ptsk);
+    void async(task&& ptsk, int priority);
 
     // Public interface: run task synchronously with current task priority set.
-    void run(priority_task ptsk);
-
-    // Convenience interfaces with priority parameter:
-    void async(task t, int priority) { async({std::move(t), priority}); }
-    void run(task t, int priority) { run({std::move(t), priority}); }
+    void run(task&& ptsk, int priority);
 
     // The main function that all worker std::threads execute.
     // It will try to acquire a task of the highest possible of priority from all
@@ -228,32 +184,28 @@ public:
 };
 
 class task_group {
-private:
-    // For tracking exceptions raised inside the task_system.
-    // If multiple tasks raise exceptions, any exception can be
-    // saved and returned. Once an exception has been raised, the
-    // rest of the tasks don't need to be executed, but if a few are
-    // executed anyway, that's okay.
-    // For the reset to work correctly using the relaxed memory order,
-    // it is necessary that both task_group::run and task_group::wait
-    // are synchronization points, which they are because they require
-    // mutex acquisition. The reason behind this requirement is that
-    // exception_state::reset is called at the end of task_group::wait,
-    // and we need it to actually reset exception_state::error_ before
-    // we start running any new tasks in the group.
+    // For tracking exceptions raised inside the task_system. If multiple tasks
+    // raise exceptions, any exception can be saved and returned. Once an
+    // exception has been raised, the rest of the tasks don't need to be
+    // executed, but if a few are executed anyway, that's okay.
+    //
+    // For the reset to work correctly using the relaxed memory order, it is
+    // necessary that both task_group::run and task_group::wait are
+    // synchronization points, which they are because they require mutex
+    // acquisition. The reason behind this requirement is that
+    // exception_state::reset is called at the end of task_group::wait, and we
+    // need it to actually reset exception_state::error_ before we start running
+    // any new tasks in the group.
     struct exception_state {
-        std::atomic<bool> error_{false};
-        std::exception_ptr exception_;
-        std::mutex mutex_;
+        std::atomic_flag error_ = ATOMIC_FLAG_INIT;
+        std::exception_ptr exception_ = {};
 
-        operator bool() const {
-            return error_.load(std::memory_order_relaxed);
-        }
+        operator bool() const { return error_.test(std::memory_order_relaxed); }
 
         void set(std::exception_ptr ex) {
-            error_.store(true, std::memory_order_relaxed);
-            lock ex_lock{mutex_};
-            exception_ = std::move(ex);
+            if (!error_.test_and_set(std::memory_order_relaxed)) {
+                exception_ = std::move(ex);
+            }
         }
 
         // Clear exception state but return old state.
@@ -261,7 +213,7 @@ private:
         // are no tasks in flight that reference this exception state.
         std::exception_ptr reset() {
             auto ex = std::move(exception_);
-            error_.store(false, std::memory_order_relaxed);
+            error_.clear(std::memory_order_relaxed);
             exception_ = nullptr;
             return ex;
         }
@@ -270,12 +222,10 @@ private:
     // Number of tasks that are queued but not yet executed.
     std::atomic<std::size_t> in_flight_{0};
 
-    // Set by run(), cleared by wait(). Used to check task completion status in destructor.
-    bool running_ = false;
-
-    // We use a raw pointer here instead of a shared_ptr to avoid a race condition
-    // on the destruction of a task_system that would lead to a thread trying to join itself.
-    task_system* task_system_;
+    // We use a raw pointer here instead of a shared_ptr to avoid a race
+    // condition on the destruction of a task_system that would lead to a thread
+    // trying to join itself.
+    task_system* task_system_ = nullptr;
     exception_state exception_status_;
 
 public:
@@ -287,32 +237,38 @@ public:
     task_group& operator=(const task_group&) = delete;
 
     template <typename F>
-    class wrap_exception {
+    class wrap_execution {
         F f_;
+        arb::profile::timer_stack timer_stack;
         std::atomic<std::size_t>& counter_;
         exception_state& exception_status_;
 
     public:
         // Construct from a compatible function, atomic counter, and exception_state.
-        template <typename F2>
-        explicit wrap_exception(F2&& other, std::atomic<std::size_t>& c, exception_state& ex):
-                f_(std::forward<F2>(other)),
-                counter_(c),
-                exception_status_(ex)
+        explicit wrap_execution(auto&& other,
+                                arb::profile::timer_stack&& _timer_stack,
+                                std::atomic<std::size_t>& c,
+                                exception_state& ex):
+            f_(std::forward<decltype(other)>(other)),
+            timer_stack(std::move(_timer_stack)),
+            counter_(c),
+            exception_status_(ex)
         {}
 
-        wrap_exception(wrap_exception&& other):
-                f_(std::move(other.f_)),
-                counter_(other.counter_),
-                exception_status_(other.exception_status_)
+        wrap_execution(wrap_execution&& other):
+            f_(std::move(other.f_)),
+            timer_stack(std::move(other.timer_stack)),
+            counter_(other.counter_),
+            exception_status_(other.exception_status_)
         {}
 
         // std::function is not guaranteed to not copy the contents on move construction,
         // but the class is safe because we don't call operator() more than once on the same wrap_exceptionped task.
-        wrap_exception(const wrap_exception& other):
-                f_(other.f_),
-                counter_(other.counter_),
-                exception_status_(other.exception_status_)
+        wrap_execution(const wrap_execution& other):
+            f_(other.f_),
+            timer_stack(other.timer_stack),
+            counter_(other.counter_),
+            exception_status_(other.exception_status_)
         {}
 
         // This is where tasks of the task_group are actually executed.
@@ -320,7 +276,12 @@ public:
             if (!exception_status_) {
                 // Execute the task. Save exceptions if they occur.
                 try {
+                    // NOTE: We need to copy this (bad), since a reference would be invalid
+                    // by the time we get to task_stopped below.
+                    const auto prev_timer_stack = arb::profile::get_current_timer_stack();
+                    arb::profile::task_started(timer_stack);
                     f_();
+                    arb::profile::task_stopped(prev_timer_stack);
                 }
                 catch (...) {
                     exception_status_.set(std::current_exception());
@@ -332,72 +293,37 @@ public:
     };
 
     template <typename F>
-    class wrap_timer {
-        F f_;
-        arb::profile::timer_stack timer_stack;
-
-    public:
-      // Construct from a compatible function, atomic counter, and exception_state.
-      template <typename F2>
-      explicit wrap_timer(F2&& other, arb::profile::timer_stack _timer_stack):
-                f_(std::forward<F2>(other)),
-                timer_stack(std::move(_timer_stack))
-      {}
-
-      wrap_timer(wrap_timer&& other):
-                f_(std::move(other.f_)),
-                timer_stack(std::move(other.timer_stack))
-      {}
-
-      // std::function is not guaranteed to not copy the contents on move construction,
-      // but the class is safe because we don't call operator() more than once on the same wrap_timerped task.
-      wrap_timer(const wrap_timer& other):
-                f_(other.f_),
-                timer_stack(other.timer_stack)
-      {}
-
-      // This is where tasks of the task_group are actually executed.
-      void operator()() {
-        auto prev_timer_stack = arb::profile::get_current_timer_stack();
-        arb::profile::task_started(timer_stack);
-        f_();
-        arb::profile::task_stopped(prev_timer_stack);
-      }
-    };
-
-    template <typename F>
     using callable = typename std::decay<F>::type;
 
     template <typename F>
-    wrap_exception<callable<F>> make_wrapped_exception_function(F&& f, std::atomic<std::size_t>& c, exception_state& ex) {
-      return wrap_exception<callable<F>>(std::forward<F>(f), c, ex);
+    wrap_execution<callable<F>> make_wrapped_function(F&& f,
+                                                      arb::profile::timer_stack&& timer_stack,
+                                                      std::atomic<std::size_t>& c,
+                                                      exception_state& ex) {
+        return wrap_execution<callable<F>>(std::forward<F>(f), std::move(timer_stack), c, ex);
     }
 
+    // Adds new tasks to be executed in the task_group. Use priority one higher
+    // than that of the task in the currently executing thread, if any, so that
+    // tasks in nested task groups are completed before any peers of the parent
+    // task. Returns this priority.
     template <typename F>
-    wrap_timer<callable<F>> make_wrapped_timer_function(F&& f, arb::profile::timer_stack&& timer_stack) {
-      return wrap_timer<callable<F>>(std::forward<F>(f), timer_stack);
-    }
-
-    // Adds new tasks to be executed in the task_group.
-    // Use priority one higher than that of the task in the currently
-    // executing thread, if any, so that tasks in nested task groups
-    // are completed before any peers of the parent task. Returns this
-    // priority.
-    template<typename F>
     int run(F&& f) {
-        int priority = task_system::get_task_priority()+1;
-        auto timer_stack = arb::profile::get_current_timer_stack();
-        run(make_wrapped_timer_function(std::forward<F>(f),std::move(timer_stack)), priority);
+        int priority = task_system::get_task_priority() + 1;
+        run(std::forward<F>(f), priority);
         return priority;
     }
 
     // Adds a new task with a given priority to be executed.
-    template<typename F>
+    template <typename F>
     void run(F&& f, int priority) {
-        running_ = true;
         ++in_flight_;
         auto timer_stack = arb::profile::get_current_timer_stack();
-        task_system_->async(priority_task{make_wrapped_exception_function(make_wrapped_timer_function(std::forward<F>(f),std::move(timer_stack)), in_flight_, exception_status_), priority});
+        task_system_->async(make_wrapped_function(std::forward<F>(f),
+                                                  std::move(timer_stack),
+                                                  in_flight_,
+                                                  exception_status_),
+                            priority);
     }
 
     // Wait till all tasks in this group are done.
@@ -409,19 +335,13 @@ public:
     // the waiting thread can only execute tasks with a higher priority
     // than the task it is currently running.
     void wait() {
-        int lowest_priority = task_system::get_task_priority()+1;
-        while (in_flight_) {
-            task_system_->try_run_task(lowest_priority);
-        }
-        running_ = false;
-
-        if (auto ex = exception_status_.reset()) {
-            std::rethrow_exception(ex);
-        }
+        int lowest_priority = task_system::get_task_priority() + 1;
+        while (in_flight_) task_system_->try_run_task(lowest_priority);
+        if (auto ex = exception_status_.reset()) std::rethrow_exception(ex);
     }
 
     ~task_group() {
-        if (running_) std::terminate();
+        if (in_flight_) std::terminate();
     }
 };
 
@@ -430,7 +350,6 @@ public:
 ///////////////////////////////////////////////////////////////////////
 struct parallel_for {
     // Creates a task group, enqueues tasks and waits for their completion.
-    // If a batching size if not specified, a default batch size of 1 is used.
     template <typename F>
     static void apply(int left, int right, int batch_size, task_system* ts, F f) {
         task_group g(ts);
@@ -445,9 +364,14 @@ struct parallel_for {
         g.wait();
     }
 
+    // If a batching size if not specified, a default batch size of 1 is used.
     template <typename F>
     static void apply(int left, int right, task_system* ts, F f) {
-        apply(left, right, 1, ts, std::move(f));
+        task_group g(ts);
+        for (int i = left; i < right; ++i) {
+            g.run([=] { f(i); });
+        }
+        g.wait();
     }
 };
 } // namespace threading

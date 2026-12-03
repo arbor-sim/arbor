@@ -3,9 +3,9 @@
 #include <utility>
 #include <vector>
 #include <limits>
+#include <bit>
 #include <optional>
 #include <tuple>
-#include <unordered_set>
 
 #include <arbor/assert.hpp>
 #include <arbor/common_types.hpp>
@@ -26,8 +26,8 @@
 #include "util/partition.hpp"
 #include "util/rangeutil.hpp"
 #include "util/span.hpp"
+#include "util/unique.hpp"
 #include "util/skasort.hpp"
-
 
 #include "communication/communicator.hpp"
 
@@ -74,20 +74,12 @@ void reset_index(const domain_decomposition_ptr dom_dec,
                                                      }));
 }
 
-inline
-void reset_partition(const std::vector<std::vector<connection>>& connss,
-                     std::vector<cell_size_type>& part) {
-    part.clear();
-    part.push_back(0);
-    for (const auto& conns: connss) part.push_back(part.back() + conns.size());
-}
-
 void make_remote_connections(const std::vector<cell_gid_type>& gids,
                              const recipe& rec,
                              const domain_decomposition_ptr dom_dec,
                              resolver& target_resolver,
                              resolver& source_resolver,
-                             communicator::connection_list& out) {
+                             connections_list& out) {
     PE(connections);
     std::vector<connection> ext_connections;
     std::size_t n_ext = 0;
@@ -231,41 +223,38 @@ void communicator::update_connections(const recipe& rec,
                                                           [](const connection& c) { return std::make_tuple(c.source.gid, c.source.index); }); });
     PL(sort_local);
 
-    PE(partition);
-    reset_partition(connections_by_src_domain, connection_part_);
-    PL(partition);
-
     PE(destructure);
     connections_.clear();
     connections_.reserve(n_con);
     connections_.make(connections_by_src_domain);
     PL(destructure);
 
-    // The connections of each source domain are sorted by source, so the
-    // sources we need from each domain can be read off the table.
+    // The sources we need from each domain can be read off the table.
     update_source_ranks();
     PL(update_conns);
 }
 
 void communicator::update_source_ranks() {
     PE(gids);
+    // The sources we need from each domain are the keys of its lookup table.
     std::vector<std::vector<cell_member_type>> gids_domains(num_domains_);
     threading::parallel_for::apply(0, num_domains_, ctx_->thread_pool.get(),
                                    [&](auto domain) {
+                                       const auto& lut = connections_.first_occurence[domain];
                                        auto& domain_gids = gids_domains[domain];
-                                       for (auto ix: util::make_span(connection_part_[domain], connection_part_[domain + 1])) {
-                                           const auto& src = connections_.srcs[ix];
-                                           if (domain_gids.empty() || domain_gids.back() != src) domain_gids.push_back(src);
-                                       }
+                                       domain_gids.reserve(lut.size());
+                                       for (const auto& [key, _]: lut) domain_gids.push_back(std::bit_cast<cell_member_type>(key));
+                                       util::sort(domain_gids);
                                    });
 
-    src_ranks_.clear();
+    src_ranks_.reset();
+    src_ranks_.num_domains = num_domains_;
     auto srcs_by_rank = ctx_->distributed->all_to_all_gids_domains(gids_domains);
     const auto& part = srcs_by_rank.partition();
     const auto& srcs = srcs_by_rank.values();
     for (auto domain: util::make_span(0, num_domains_)) {
         for (auto idx: util::make_span(part[domain], part[domain + 1])) {
-            src_ranks_[srcs[idx]].push_back(domain);
+            src_ranks_.insert(srcs[idx], domain);
         }
     }
     uncommitted_ = false;
@@ -356,29 +345,26 @@ void communicator::add_connections_impl(const std::vector<std::tuple<cell_gid_ty
     }
     for (auto& cons: added) std::stable_sort(cons.begin(), cons.end());
 
-    // Merge the new connections into the range of their source domain,
-    // keeping each range sorted by source.
-    connection_list merged;
+    // Merge the new connections into the table of their source domain,
+    // keeping each domain sorted by source.
+    connections_list merged;
     merged.reserve(connections_.size() + conns.size());
-    std::vector<cell_size_type> part{0};
-    part.reserve(num_domains_ + 1);
     for (auto domain: util::make_span(0, num_domains_)) {
-        auto ix = connection_part_[domain];
-        const auto end = connection_part_[domain + 1];
+        merged.start_domain();
+        const auto runs = connections_.runs(domain);
         const auto& new_cons = added[domain];
-        auto jx = 0ul;
-        while (ix < end || jx < new_cons.size()) {
-            if (jx == new_cons.size() || (ix < end && connections_.srcs[ix] <= new_cons[jx].source)) {
-                merged.push_back(connections_.at(ix++));
+        std::size_t r = 0, j = 0;
+        while (r < runs.size() || j < new_cons.size()) {
+            if (j == new_cons.size() || (r < runs.size() && runs[r].first <= new_cons[j].source)) {
+                const auto& [src, range] = runs[r++];
+                for (auto ix: util::make_span(range.first, range.second)) merged.push_back(connections_.at(ix, src));
             }
             else {
-                merged.push_back(new_cons[jx++]);
+                merged.push_back(new_cons[j++]);
             }
         }
-        part.push_back(merged.size());
     }
     connections_ = std::move(merged);
-    connection_part_ = std::move(part);
     uncommitted_ = true;
     PL(add_conns);
 }
@@ -443,20 +429,22 @@ void communicator::remove_connections_impl(const std::vector<std::tuple<cell_gid
     using key_type = decltype(key_of(0));
     std::vector<key_type> keys;
     std::vector<std::size_t> next;
+    // The connections from a source of a domain are [first, second); empty
+    // if there are none.
+    auto run_of = [&](int domain, cell_member_type source) {
+        const auto& lut = cs.first_occurence[domain];
+        auto it = lut.find(std::bit_cast<std::uint64_t>(source));
+        return it == lut.end() ? std::pair<std::size_t, std::size_t>{0, 0} : it->second;
+    };
     for (auto domain: util::make_span(0, num_domains_)) {
         auto& rem = removed[domain];
         std::sort(rem.begin(), rem.end(),
                   [&](const auto& l, const auto& r) { return std::make_tuple(l.first.source, key(l.first)) < std::make_tuple(r.first.source, key(r.first)); });
-        std::size_t run = connection_part_[domain];
-        const std::size_t end = connection_part_[domain + 1];
         for (std::size_t r = 0; r < rem.size();) {
             const auto source = rem[r].first.source;
             auto r_end = r;
             while (r_end < rem.size() && rem[r_end].first.source == source) ++r_end;
-            // The run of connections from this source is [run, run_end).
-            while (run < end && cs.srcs[run] < source) ++run;
-            auto run_end = run;
-            while (run_end < end && cs.srcs[run_end] == source) ++run_end;
+            const auto [run, run_end] = run_of(domain, source);
 
             // One sweep over the run, looking up each connection among this
             // source's removals, which are sorted by key. Equal keys form a
@@ -483,7 +471,6 @@ void communicator::remove_connections_impl(const std::vector<std::tuple<cell_gid
                 g = g_end;
             }
             r = r_end;
-            run = run_end;
         }
     }
 
@@ -500,25 +487,33 @@ void communicator::remove_connections_impl(const std::vector<std::tuple<cell_gid
         auto& rem = any_lid[domain];
         std::sort(rem.begin(), rem.end(),
                   [&](const auto& l, const auto& r) { return std::make_tuple(l.con.source.gid, cell_key(l.con)) < std::make_tuple(r.con.source.gid, cell_key(r.con)); });
-        const auto beg = cs.srcs.begin() + connection_part_[domain];
-        const auto end = cs.srcs.begin() + connection_part_[domain + 1];
         for (std::size_t r = 0; r < rem.size();) {
             const auto src_gid = rem[r].con.source.gid;
             auto r_end = r;
             while (r_end < rem.size() && rem[r_end].con.source.gid == src_gid) ++r_end;
             std::vector<decltype(cell_key(rem[r].con))> cell_keys;
             for (auto i = r; i < r_end; ++i) cell_keys.push_back(cell_key(rem[i].con));
-            // Collect the candidates among the connections from this source cell.
+            // The source lids any of these removals may refer to.
+            std::vector<cell_lid_type> src_lids;
+            for (auto i = r; i < r_end; ++i) {
+                for (const auto& range: rem[i].src_lids.ranges) {
+                    for (auto lid = range.begin; lid < range.end; ++lid) src_lids.push_back(lid);
+                }
+            }
+            util::sort(src_lids);
+            util::unique_in_place(src_lids);
+            // Collect the candidates among the connections from these sources.
             candidates.assign(r_end - r, {});
-            auto lo = std::partition_point(beg, end, [&](const auto& s) { return s.gid < src_gid; }) - cs.srcs.begin();
-            auto hi = std::partition_point(beg, end, [&](const auto& s) { return s.gid <= src_gid; }) - cs.srcs.begin();
-            for (auto ix: util::make_span(lo, hi)) {
-                if (erase[ix]) continue;
-                auto [first, last] = std::equal_range(cell_keys.begin(), cell_keys.end(),
-                                                      std::make_tuple(cs.idx_on_domain[ix], cs.weights[ix], cs.delays[ix]));
-                for (auto i = first - cell_keys.begin(); i < last - cell_keys.begin(); ++i) {
-                    const auto& q = rem[r + i];
-                    if (contains(q.src_lids, cs.srcs[ix].index) && contains(q.tgt_lids, cs.dests[ix])) candidates[i].push_back(ix);
+            for (auto src_lid: src_lids) {
+                const auto [run, run_end] = run_of(domain, {src_gid, src_lid});
+                for (auto ix: util::make_span(run, run_end)) {
+                    if (erase[ix]) continue;
+                    auto [first, last] = std::equal_range(cell_keys.begin(), cell_keys.end(),
+                                                          std::make_tuple(cs.idx_on_domain[ix], cs.weights[ix], cs.delays[ix]));
+                    for (auto i = first - cell_keys.begin(); i < last - cell_keys.begin(); ++i) {
+                        const auto& q = rem[r + i];
+                        if (contains(q.src_lids, src_lid) && contains(q.tgt_lids, cs.dests[ix])) candidates[i].push_back(ix);
+                    }
                 }
             }
             for (std::size_t i = 0; i < candidates.size(); ++i) {
@@ -530,18 +525,17 @@ void communicator::remove_connections_impl(const std::vector<std::tuple<cell_gid
         }
     }
 
-    connection_list kept;
+    connections_list kept;
     kept.reserve(connections_.size() - conns.size());
-    std::vector<cell_size_type> part{0};
-    part.reserve(num_domains_ + 1);
     for (auto domain: util::make_span(0, num_domains_)) {
-        for (auto ix: util::make_span(connection_part_[domain], connection_part_[domain + 1])) {
-            if (!erase[ix]) kept.push_back(connections_.at(ix));
+        kept.start_domain();
+        for (const auto& [src, range]: connections_.runs(domain)) {
+            for (auto ix: util::make_span(range.first, range.second)) {
+                if (!erase[ix]) kept.push_back(connections_.at(ix, src));
+            }
         }
-        part.push_back(kept.size());
     }
     connections_ = std::move(kept);
-    connection_part_ = std::move(part);
     uncommitted_ = true;
     PL(remove_conns);
 }
@@ -595,70 +589,30 @@ time_type communicator::min_delay() {
     return res;
 }
 
-gathered_vector<spike>
-generate_all_to_all_vector(const std::vector<spike>& spikes,
-                           const std::unordered_map<cell_member_type, std::vector<cell_size_type>>& src_ranks,
-                           std::size_t num_domains) {
-
-    using count_type = gathered_vector<spike>::count_type;
-    // count outgoing spikes per rank
-    std::vector<count_type> offsets(num_domains + 1, 0);
-    for (const auto& spk: spikes) {
-        auto ranks = src_ranks.find(spk.source);
-        if (ranks != src_ranks.end()) {
-            for (auto rank: ranks->second) {
-                ++offsets[rank + 1];
-            }
-        }
-    }
-
-    // make partition so we can sort the spikes into bins
-    std::partial_sum(offsets.begin(), offsets.end(),
-                     offsets.begin());
-    auto size = offsets.back();
-
-    // we have the sizes per rank to send to, so deal spikes into bins.
-    std::vector<spike> spikes_per_rank(size);
-    auto rank_indices = offsets;
-    for (const auto& spk: spikes) {
-        auto ranks = src_ranks.find(spk.source);
-        if (ranks != src_ranks.end()) {
-            for (auto rank: ranks->second) {
-                auto& index = rank_indices[rank];
-                spikes_per_rank[index] = spk;
-                ++index;
-            }
-        }
-    }
-    return {std::move(spikes_per_rank), std::move(offsets)};
-}
-
 communicator::spikes
 communicator::exchange(std::vector<spike>& local_spikes) {
     PE(exchange);
     PE(sort);
     // sort the spikes in ascending order of source gid
-    util::sort_by(local_spikes, [](spike s){return s.source;});
+    util::sort_by(local_spikes, [](spike s){ return s.source; });
     PL(sort);
 
     PE(sum_spikes);
-    num_local_spikes_ = ctx_->distributed->sum(local_spikes.size());
-    num_spikes_ += num_local_spikes_;
+    num_local_spikes_ += local_spikes.size();
+    num_spikes_ += ctx_->distributed->sum(local_spikes.size());
     PL(sum_spikes);
 
-    PE(generate);
-    auto spikes_per_rank = generate_all_to_all_vector(local_spikes, src_ranks_, num_domains_);
-    PL(generate);
+    auto a2a_vector = src_ranks_.generate_all_to_all_vector(local_spikes);
+
     PE(all2all);
     // global all-to-all to gather a local copy of the global spike list on each node.
-    auto global_spikes = ctx_->distributed->all_to_all_spikes(spikes_per_rank);
+    auto global_spikes = ctx_->distributed->all_to_all_spikes(a2a_vector);
     PL(all2all);
 
     // Get remote spikes
     PE(remote);
-    if (remote_spike_filter_) {
-        std::erase_if(local_spikes,[this] (const auto& s) { return !remote_spike_filter_(s); });
-    }
+    if (remote_spike_filter_) std::erase_if(local_spikes,
+                                            [this](const auto& s) { return !remote_spike_filter_(s); });
     auto remote_spikes = ctx_->distributed->remote_gather_spikes(local_spikes);
     PL(remote);
 
@@ -677,31 +631,69 @@ void communicator::set_remote_spike_filter(const spike_predicate& p) { remote_sp
 void communicator::remote_ctrl_send_continue(const epoch& e) { ctx_->distributed->remote_ctrl_send_continue(e); }
 void communicator::remote_ctrl_send_done() { ctx_->distributed->remote_ctrl_send_done(); }
 
+// Given
+// - a sorted list of spikes [(t0, src0), ...] and
+// - a sorted list of connectionns [(src0, offset0, index0, delay0, weight0), ..]
+// append the resulting events to the output queue for each
+// spike (t, src):
+// 1. find all connections [(s, o, i, d, w) s.t. s == src]
+// 2. queues[i] <- (o, t + d, w) .forall. found connections
+// Note: both connections _and_ spikes contain duplicates in the source field.
 template<typename S>
-void append_events_from_domain(const communicator::connection_list& cons, size_t cn, const size_t ce,
-                               const S& spks,
+void append_events_from_domain(const connections_list& cons, size_t dom,
+                               const S& spikes,
                                std::vector<pse_vector>& queues) {
-    auto sp = spks.begin(), se = spks.end();
-    while (sp < se && cn < ce) {
-        auto src = cons.srcs[cn];
-        while (sp < se && sp->source < src) ++sp;
-        if (sp >= se) continue;
-        auto fst = sp;
-        for (; cn < ce && cons.srcs[cn] == src; ++cn) {
-            auto dom = cons.idx_on_domain[cn];
-            auto& que = queues[dom];
-            auto dst = cons.dests[cn];
-            auto del = cons.delays[cn];
-            auto wgt = cons.weights[cn];
-            // Handle all connections with the same source
-            // scan the range of spikes, once per connection
-            for (sp = fst; sp < se && sp->source == src; ++sp) {
-                que.emplace_back(dst, sp->time + del, wgt);
+    const auto& lut = cons.first_occurence[dom];
+    auto send = spikes.end();
+    auto scur = spikes.begin();
+    arb_assert(util::is_sorted_by(spikes, [](auto it) { return it.source; }));
+    while (scur < send) {
+        auto sfst = scur;
+        auto src = scur->source;
+        const auto& [cfst, clst] = lut.at(std::bit_cast<std::uint64_t>(src));
+        for (auto cidx = cfst; cidx < clst; ++cidx) {
+            auto iod = cons.idx_on_domain[cidx];
+            auto& que = queues[iod];
+            auto dst = cons.dests[cidx];
+            auto del = cons.delays[cidx];
+            auto wgt = cons.weights[cidx];
+            for (scur = sfst; (scur < send) && (scur->source == src); ++scur) {
+                que.emplace_back(dst, scur->time + del, wgt);
             }
         }
-        // once we leave here, sp will be at the end of the eglible range
-        // and all connections with the same source will have been treated.
-        // so, we can just leave sp at this end.
+    }
+}
+
+// Remote connections might not terminate here, so provide a specialisd method
+// catching this.
+template<typename S>
+void append_events_from_external(const connections_list& cons,
+                               const S& spikes,
+                               std::vector<pse_vector>& queues) {
+    // there's only one remote domain
+    const auto& lut = cons.first_occurence[0];
+    auto send = spikes.end();
+    auto scur = spikes.begin();
+    while (scur < send) {
+        auto sfst = scur;
+        auto src = scur->source;
+        auto it = lut.find(std::bit_cast<std::uint64_t>(src));
+        // not for us? skip the spike.
+        if (it == lut.end()) {
+            ++scur;
+            continue;
+        }
+        const auto& [cfst, clst] = it->second;
+        for (auto cidx = cfst; cidx < clst; ++cidx) {
+            auto iod = cons.idx_on_domain[cidx];
+            auto& que = queues[iod];
+            auto dst = cons.dests[cidx];
+            auto del = cons.delays[cidx];
+            auto wgt = cons.weights[cidx];
+            for (scur = sfst; (scur < send) && (scur->source == src); ++scur) {
+                que.emplace_back(dst, scur->time + del, wgt);
+            }
+        }
     }
 }
 
@@ -709,30 +701,30 @@ void communicator::make_event_queues(communicator::spikes& spikes,
                                      std::vector<pse_vector>& queues) {
     arb_assert(queues.size()==num_local_cells_);
     const auto& sp = spikes.from_local.partition();
-    const auto& cp = connection_part_;
     for (auto dom: util::make_span(num_domains_)) {
-        append_events_from_domain(connections_, cp[dom], cp[dom+1],
-                                  util::subrange_view(spikes.from_local.values(), sp[dom], sp[dom+1]),
-                                  queues);
+        append_events_from_domain(connections_, dom,
+                                     util::subrange_view(spikes.from_local.values(), sp[dom], sp[dom+1]),
+                                     queues);
     }
-    num_local_events_ = util::sum_by(queues, [](const auto& q) {return q.size();}, num_local_events_);
     // Now that all local spikes have been processed; consume the remote events coming in.
     // - turn all gids into externals
-    std::for_each(spikes.from_remote.begin(), spikes.from_remote.end(),
-                  [](auto& s) { s.source = global_cell_of(s.source); });
-    append_events_from_domain(ext_connections_, 0, ext_connections_.size(), spikes.from_remote, queues);
+    if (!spikes.from_remote.empty()) {
+        std::for_each(spikes.from_remote.begin(), spikes.from_remote.end(),
+                      [](auto& s) { s.source = global_cell_of(s.source); });
+        append_events_from_external(ext_connections_, spikes.from_remote, queues);
+    }
 }
 
 std::uint64_t communicator::num_spikes() const { return num_spikes_; }
 std::uint64_t communicator::num_local_spikes() const { return num_local_spikes_; }
 void communicator::set_num_spikes(std::uint64_t n) { num_spikes_ = n; }
 cell_size_type communicator::num_local_cells() const { return num_local_cells_; }
-const communicator::connection_list& communicator::connections() const { return connections_; }
+const connections_list& communicator::connections() const { return connections_; }
 
 void communicator::reset() {
     num_spikes_ = 0;
-    num_local_events_ = 0;
+    num_local_spikes_ = 0;
+
 }
 
 } // namespace arb
-

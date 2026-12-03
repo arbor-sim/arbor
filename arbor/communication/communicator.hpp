@@ -10,11 +10,12 @@
 #include <arbor/recipe.hpp>
 #include <arbor/spike.hpp>
 
+#include "source_rank_map.hpp"
 #include "communication/gathered_vector.hpp"
-#include "connection.hpp"
 #include "epoch.hpp"
 #include "execution_context.hpp"
 #include "util/partition.hpp"
+#include "connection_list.hpp"
 
 namespace arb {
 
@@ -28,7 +29,6 @@ namespace arb {
 // Once all connections have been specified, the construct() method can be used
 // to build the data structures required for efficient spike communication and
 // event generation.
-
 class ARB_ARBOR_API communicator {
 public:
 
@@ -69,8 +69,9 @@ public:
 
     /// Returns the total number of global spikes over the duration of the simulation
     std::uint64_t num_spikes() const;
-    void set_num_spikes(std::uint64_t n);
+    /// Returns the total number of spikes on this rank over the duration of the simulation
     std::uint64_t num_local_spikes() const;
+    void set_num_spikes(std::uint64_t n);
 
     cell_size_type num_local_cells() const;
 
@@ -79,8 +80,8 @@ public:
     // used for commmunicate to coupled simulations
     void remote_ctrl_send_continue(const epoch&);
     void remote_ctrl_send_done();
-    
-    
+
+
     void update_connections(const recipe& rec,
                             const domain_decomposition_ptr dom_dec,
                             const label_resolution_map& source_resolution_map,
@@ -104,9 +105,10 @@ public:
                          const domain_decomposition_ptr dom_dec,
                          const label_resolution_map& target_resolution_map);
 
-    // Remove one matching connection per entry. A connection matches if source,
-    // target, weight, and delay are equal. Throws missing_connection if no
-    // match is left for an entry.
+    // Remove one matching connection per entry. A connection matches if source
+    // and target cells, weight, and delay are equal, and its lids are among
+    // those the labels refer to. Throws missing_connection if no match is left
+    // for an entry.
     void remove_connections(const std::vector<std::tuple<cell_gid_type, cell_connection>>& conns,
                             const domain_decomposition_ptr dom_dec,
                             const label_resolution_map& source_resolution_map,
@@ -122,59 +124,7 @@ public:
     // The local connection table was changed since the last commit.
     bool has_uncommitted_connections() const { return uncommitted_; }
 
-    // TODO: This is public for now.
-    struct connection_list {
-        std::vector<cell_size_type> idx_on_domain;
-        std::vector<cell_member_type> srcs;
-        std::vector<cell_lid_type> dests;
-        std::vector<float> weights;
-        std::vector<float> delays;
-
-        void push_back(const connection& con) {
-            idx_on_domain.push_back(con.index_on_domain);
-            srcs.push_back(con.source);
-            dests.push_back(con.target);
-            weights.push_back(con.weight);
-            delays.push_back(con.delay);
-        }
-
-        connection at(std::size_t i) const {
-            return {.source=srcs[i], .target=dests[i], .weight=weights[i], .delay=delays[i], .index_on_domain=idx_on_domain[i]};
-        }
-
-        void make(std::vector<connection>& cons) {
-            for (const auto& con: cons) push_back(con);
-        }
-
-        void make(std::vector<std::vector<connection>>& conss) {
-            for (auto& cons: conss) {
-                make(cons);
-                // NOTE: For memory capacity reasons, we destroy
-                //       the sub-vectors here, once we are done.
-                cons = {};
-            }
-        }
-
-        void reserve(std::size_t n) {
-            idx_on_domain.reserve(n);
-            srcs.reserve(n);
-            dests.reserve(n);
-            weights.reserve(n);
-            delays.reserve(n);
-        }
-
-        void clear() {
-            idx_on_domain.clear();
-            srcs.clear();
-            dests.clear();
-            weights.clear();
-            delays.clear();
-        }
-
-        size_t size() const { return srcs.size(); }
-    };
-
-    const connection_list& connections() const;
+    const connections_list& connections() const;
 
 private:
     // Resolve connections and call f(tgt_gid, src_domain, connection) on each.
@@ -204,23 +154,20 @@ private:
     cell_size_type num_domains_ = 0;
     spike_predicate remote_spike_filter_;
 
-    // partition of connections over the domains of the sources' ids.
-    std::vector<cell_size_type> connection_part_;
     std::vector<cell_size_type> index_divisions_;
     util::partition_view_type<std::vector<cell_size_type>> index_part_;
 
     // Arbor internal connections
-    connection_list connections_;
+    connections_list connections_;
 
     // sources with connections to other ranks
-    std::unordered_map<cell_member_type, std::vector<cell_size_type>> src_ranks_;
+    sources_to_target_ranks src_ranks_;
 
     // Connections from external simulators into Arbor.
     // Currently we have no partitions/indices/acceleration structures
-    connection_list ext_connections_;
+    connections_list ext_connections_;
     std::uint64_t num_spikes_ = 0u;
     std::uint64_t num_local_spikes_ = 0u;
-    std::uint64_t num_local_events_ = 0u;
     bool uncommitted_ = false;
     context ctx_;
 };
