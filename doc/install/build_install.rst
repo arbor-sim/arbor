@@ -505,6 +505,20 @@ variable before configuring and building Arbor:
 
     $ cmake -DARB_WITH_PYTHON=ON -DARB_WITH_MPI=ON
 
+Run the Python tests
+~~~~~~~~~~~~~~~~~~~~
+
+After building with ``ARB_WITH_PYTHON=ON``, run the Python tests from the source
+checkout with the same Python interpreter used to build the extension:
+
+.. code-block:: bash
+
+    PYTHONPATH="$PWD/build/python" python -m unittest discover -v -s python
+
+Replace ``build`` with your CMake build directory. If you have already installed
+the extension in the active Python environment, run the command without
+setting ``PYTHONPATH``. See :ref:`python-tests` for more on test discovery.
+
 .. _install-neuroml:
 
 NeuroML support
