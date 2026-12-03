@@ -137,28 +137,31 @@ void solve_matrix_fine(T* __restrict__ const rhs,
                 pos = next_pos;
             }
             // The update for the parent node of this branch.
-            const T factor = -u[pos] / d[pos];
-            const T add_d   = factor*u[pos];
-            const T add_rhs = factor*rhs[pos];
-            if (merge_index == no_merge_csr) {
-                // Single-contributor parent: merge in place.
-                const unsigned p = next_lvl_meta.matrix_data_index + lvl_parents[tid];
-                d[p]   += add_d;
-                rhs[p] += add_rhs;
-            }
-            else {
-                s_add_d[tid]   = add_d;
-                s_add_rhs[tid] = add_rhs;
+            {
+                const T factor = -u[pos] / d[pos];
+                const T add_d   = factor*u[pos];
+                const T add_rhs = factor*rhs[pos];
+                if (merge_index == no_merge_csr) {
+                    // Single-contributor parent: merge in place.
+                    const unsigned p = next_lvl_meta.matrix_data_index + lvl_parents[tid];
+                    d[p]   += add_d;
+                    rhs[p] += add_rhs;
+                }
+                else {
+                    s_add_d[tid]   = add_d;
+                    s_add_rhs[tid] = add_rhs;
+                }
             }
             // Update d and rhs at the parent node of this branch.
             // A parent may have more than one contributing to it, so we use
             // atomic updates to avoid races conditions.
-            const unsigned parent_index = next_lvl_meta.matrix_data_index;
-            const unsigned p = parent_index + lvl_parents[tid];
-
-            const T factor = -u[pos] / d[pos];
-            gpu_atomic_add(d + p, factor*u[pos]);
-            gpu_atomic_add(rhs + p, factor*rhs[pos]);
+            {
+                const unsigned parent_index = next_lvl_meta.matrix_data_index;
+                const unsigned p = parent_index + lvl_parents[tid];
+                const T factor = -u[pos] / d[pos];
+                gpu_atomic_add(d + p, factor*u[pos]);
+                gpu_atomic_add(rhs + p, factor*rhs[pos]);
+            }
         }
         __syncthreads();
 

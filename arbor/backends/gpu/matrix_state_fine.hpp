@@ -177,7 +177,6 @@ public:
         for (auto c: make_span(0u, num_cells)) {
             const auto  cell_start     = cell_cv_divs[c];
             const auto& cell_tree      = trees.branch_tree(c);
-            const auto& fine_tree      = trees.compartment_tree(c);
             const auto& branch_starts  = trees.branch_offsets(c);
             const auto& branch_lengths = trees.branch_lengths(c);
 
@@ -197,7 +196,6 @@ public:
             if (cell_num_levels > block_num_branches_per_depth.size()) {
                 block_num_branches_per_depth.resize(cell_num_levels, 0);
             }
-
 
             // check if we can fit the current cell into the last gpu block
             bool fits_current_block = true;
