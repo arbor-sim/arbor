@@ -143,6 +143,8 @@ Recipe
 
     .. function:: global_properties(kind)
 
+        :param kind: The kind of cell whose global properties are requested.
+        :type kind: arbor.cell_kind
         :rtype: arbor.cable_global_properties or None
 
         The global properties of a model.
