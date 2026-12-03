@@ -9,6 +9,7 @@ The :class:`recipe` class documentation is below.
 
 A recipe describes neuron models in a cell-oriented manner and supplies methods to provide cell information.
 Details on why Arbor uses recipes and general best practices can be found in :ref:`modelrecipe`.
+The :ref:`tutorialnetworkring` tutorial shows a recipe for a network of connected cells.
 
 Recipe
 ------
@@ -45,13 +46,19 @@ Recipe
 
     .. function:: num_cells()
 
+        :rtype: int
+
         The number of cells in the model.
 
     .. function:: cell_kind(gid)
 
-        The cell kind of the cell with global identifier ``gid`` (return type: :class:`arbor.cell_kind`).
+        :rtype: arbor.cell_kind
+
+        The cell kind of the cell with global identifier ``gid``.
 
     .. function:: cell_description(gid)
+
+        :rtype: arbor.cable_cell or arbor.lif_cell or arbor.adex_cell or arbor.spike_source_cell or arbor.benchmark_cell
 
         A high-level description of the cell with global identifier ``gid``,
         for example, the morphology, synapses, and ion channels required to build a multi-compartment neuron.
@@ -64,21 +71,25 @@ Recipe
 
     .. function:: connections_on(gid)
 
+        :rtype: list[arbor.connection]
+
         Returns a list of all the **incoming** connections to ``gid``. Each
         connection should have a valid synapse label ``connection.dest`` on the
         post-synaptic target ``gid``, and a valid source label
         ``connection.source.label`` on the pre-synaptic source
-        ``connection.source.gid``. See :class:`cell_connection`.
+        ``connection.source.gid``. See :class:`connection`.
 
         By default returns an empty list.
 
     .. function:: external_connections_on(gid)
 
+        :rtype: list[arbor.external_connection]
+
         Returns a list of all the **incoming** connections to ``gid`` from a
         remote simulation. Each connection should have a valid synapse label
         ``connection.dest`` on the post-synaptic target ``gid``, and a valid
         source label ``connection.source.lid`` on the pre-synaptic source
-        ``connection.source.gid``. See :class:`connection`. Note that in
+        ``connection.source.gid``. See :class:`external_connection`. Note that in
         contrast to :class:`connection`, this uses two numeric identifiers
         for the source instead.
 
@@ -86,12 +97,16 @@ Recipe
 
     .. function:: network_description()
 
+        :rtype: arbor.network_description or None
+
         Returns a network description, consisting of a network selection, network value for
         weight and delay, and a network dictionary.
 
-        By default returns none.
+        By default returns ``None``.
 
     .. function:: gap_junctions_on(gid)
+
+        :rtype: list[arbor.gap_junction_connection]
 
         Returns a list of all the gap junctions connected to ``gid``.
         Each gap junction ``gj`` should have a valid gap junction site label ``gj.local`` on ``gid``,
@@ -102,21 +117,33 @@ Recipe
 
     .. function:: event_generators(gid)
 
+        :rtype: list[arbor.event_generator]
+
         A list of all the :class:`event_generator` s that are attached to ``gid``.
 
         By default returns an empty list.
 
     .. function:: probes(gid)
 
-        Returns a list specifying the probesets describing probes on the cell ``gid``.
-        Each element in the list is an opaque object of type :class:`probe` produced by
-        cell kind-specific probeset functions. Each probeset in the list
-        has a corresponding probeset id of type :class:`cell_member`: an id ``(gid, i)``
-        refers to the probes described by the ith entry in the list returned by ``get_probes(gid)``.
+        :rtype: list[arbor.probe]
+
+        Returns the probesets that can be sampled on the cell ``gid``. Use a
+        probe function for the cell kind to construct each entry. For example,
+        sample the membrane voltage halfway along branch zero of a cable cell:
+
+        .. code-block:: python
+
+            def probes(self, gid):
+                return [arbor.cable_probe_membrane_voltage("(location 0 0.5)", "voltage")]
+
+        A sampling call identifies this entry with the pair ``(gid, "voltage")``.
+        See :ref:`pycablecell-probesample` for sampling examples.
 
         By default returns an empty list.
 
     .. function:: global_properties(kind)
+
+        :rtype: arbor.cable_global_properties or None
 
         The global properties of a model.
 
@@ -125,9 +152,11 @@ Recipe
         temperature; axial resistivity; membrane capacitance; cv_policy; and a pointer
         to the mechanism catalogue. Also see :ref:`mechanisms_builtins`.
 
-        By default returns an empty object.
+        By default returns ``None``.
 
     .. function:: cell_isometry(gid)
+
+        :rtype: arbor.isometry
 
         Returns an isometry consisting of translation and rotation, which is applied to cell morphology to resolve global locations.
 

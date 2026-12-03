@@ -81,7 +81,7 @@ Cable cells
     properties of an ionic species.
 
 
-.. py:class:: cable_cell_global_properties
+.. py:class:: cable_global_properties
 
    .. property:: catalogue
 
