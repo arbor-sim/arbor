@@ -71,11 +71,9 @@ public:
                 auto v         = values_[cv];
                 auto thresh    = thresholds_[ix];
                 auto spike_idx = src_to_spike_[ix];
-
                 // Reset all spike times to -1.0 indicating no spike has been
                 // recorded on the detector
                 time_since_spike[spike_idx] = -1.0;
-
                 if (!is_crossed_[ix]) {
                     if (v >= thresh) {
                         // The threshold has been passed, so estimate the time
@@ -117,9 +115,7 @@ public:
     bool is_crossed(arb_size_type i) const { return is_crossed_[i]; }
 
     /// The number of threshold values that are monitored.
-    std::size_t size() const {
-        return n_detectors_;
-    }
+    std::size_t size() const { return n_detectors_; }
 
 private:
     // Non-owning pointers
