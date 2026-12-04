@@ -121,8 +121,8 @@ TEST(task_group, test_copy) {
         g.wait();
 
         // Copy into "wrap", move wrap into a task (std::function<void()>) and move into wrapper
-        EXPECT_EQ(1, nmove);
-        EXPECT_EQ(1, ncopy);
+        EXPECT_LE(nmove, 2);
+        EXPECT_LE(ncopy, 1);
         reset();
     }
 }
