@@ -183,7 +183,7 @@ struct pwlin_index {
         bounds_of(segments, in, order, b, e, lo, hi, clo, chi);
 
         node nd;
-        for (int k = 0; k<3; ++k) {
+        for (int k = 0; k < 3; ++k) {
             nd.lo[k] = widen_lo(lo[k]);
             nd.hi[k] = widen_hi(hi[k]);
         }
@@ -192,7 +192,7 @@ struct pwlin_index {
         int axis = -1;
         if (n > leaf_size && depth < max_depth) {
             double widest = 0;
-            for (int k = 0; k<3; ++k) {
+            for (int k = 0; k < 3; ++k) {
                 if (const double extent = chi[k] - clo[k]; extent>widest) {
                     widest = extent;
                     axis = k;
@@ -331,7 +331,7 @@ struct place_pwlin_data {
         std::vector<pwlin_entry> in;
         in.reserve(segments.size());
         for (msize_t bid: util::count_along(segment_index)) {
-            for (auto sidx: segment_index[bid]) {
+            for (const auto& sidx: segment_index[bid]) {
                 in.push_back(pwlin_entry{
                     .seq = static_cast<std::uint32_t>(sidx.value),
                     .branch = bid,
@@ -344,24 +344,21 @@ struct place_pwlin_data {
 };
 
 static mpoint interpolate_segment(const std::pair<double, double>& bounds, const msegment& seg, double pos) {
-    if (bounds.first==bounds.second) {
-        return seg.prox;
-    }
-    else {
-        double u = (pos-bounds.first)/(bounds.second-bounds.first);
+    auto [lo, hi] = bounds;
+    if (lo == hi) return seg.prox;
 
-        util::rat_element<1, 0> x{seg.prox.x, seg.dist.x};
-        util::rat_element<1, 0> y{seg.prox.y, seg.dist.y};
-        util::rat_element<1, 0> z{seg.prox.z, seg.dist.z};
-        util::rat_element<1, 0> r{seg.prox.radius, seg.dist.radius};
+    util::rat_element<1, 0> x{seg.prox.x, seg.dist.x};
+    util::rat_element<1, 0> y{seg.prox.y, seg.dist.y};
+    util::rat_element<1, 0> z{seg.prox.z, seg.dist.z};
+    util::rat_element<1, 0> r{seg.prox.radius, seg.dist.radius};
 
-        return {x(u), y(u), z(u), r(u)};
-    }
+    double u = (pos - lo)/(hi - lo);
+    return {x(u), y(u), z(u), r(u)};
 }
 
 template <typename Elem>
 static bool is_degenerate(const util::pw_elements<Elem>& pw) {
-    return  pw.bounds().second==0;
+    return pw.bounds().second == 0;
 }
 
 mpoint place_pwlin::at(mlocation loc) const {
@@ -499,10 +496,11 @@ std::pair<std::vector<mlocation>, double> place_pwlin::all_closest(double x, dou
         const auto& branch = data_->segment_index[bid];
         // loop over the segments in the branch
         for (auto sidx: branch) {
-            const auto [distance, pos] = segment_distance(data_->segments[sidx.value],
-                                                          sidx.lower_bound(), sidx.upper_bound(), p);
+            auto [lo, hi] = sidx.bounds();
+            const auto& seg = data_->segments[sidx.value];
+            const auto [distance, pos] = segment_distance(seg, lo, hi, p);
             mlocation loc{.branch=bid, .pos=pos};
-            if (distance<mind) {
+            if (distance < mind) {
                 mind = distance;
                 locs = {loc};
             }
@@ -522,7 +520,6 @@ std::pair<std::vector<mlocation>, double> place_pwlin::all_closest(double x, dou
 //  location, which corresponds to the end of the parent branch.
 std::pair<mlocation, double> place_pwlin::closest(double x, double y, double z) const {
     if (!data_->index.empty()) return data_->index.closest(data_->segments, x, y, z);
-
     const auto& [locs, delta] = all_closest(x, y, z);
     return {locs.front(), delta};
 }

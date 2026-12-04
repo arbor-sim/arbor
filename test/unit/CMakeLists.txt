@@ -7,6 +7,8 @@ set(test_mechanisms
     fixed_ica_current
     gj0
     gj1
+    ggj
+    gexpsyn
     linear_ca_conc
     non_linear
     param_as_state
@@ -130,6 +132,7 @@ set(unit_sources
     test_span.cpp
     test_spatial_tree.cpp
     test_spike_source.cpp
+    test_point_partials.cpp
     test_spikes.cpp
     test_spike_store.cpp
     test_stats.cpp

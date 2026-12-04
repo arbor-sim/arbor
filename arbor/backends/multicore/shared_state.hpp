@@ -218,7 +218,7 @@ struct ARB_ARBOR_API shared_state:
     unsigned instantiate(mechanism&,
                          const mechanism_overrides&,
                          const mechanism_layout&,
-                         const std::vector<std::pair<std::string, std::vector<arb_value_type>>>&);
+                         const flat_map<std::string, std::vector<arb_value_type>>&);
 
     void update_prng_state(mechanism&);
 
@@ -230,6 +230,11 @@ struct ARB_ARBOR_API shared_state:
 
     // Take samples according to marked events in a sample_event_stream.
     void take_samples();
+
+    // Nothing to fold: this backend accumulates a CV's point-process
+    // contributions serially, in instance order, so their order is already part
+    // of the program. Present so the integration loop can call it either way.
+    void fold_point_partials() {}
 
     // Reset internal state
     void reset();

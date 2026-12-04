@@ -192,11 +192,19 @@ private:
     std::vector<pse_vector>& event_lanes(std::ptrdiff_t epoch_id) { return event_lanes_[epoch_id&1]; }
     thread_private_spike_store& local_spikes(std::ptrdiff_t epoch_id) { return local_spikes_[epoch_id&1]; }
 
+    // batches should allow each thread to act a few times, say eight to level
+    // out the load a bit, but not too small to avoid stuffing the pipeline too
+    // much. By the same reasoning, we clamp the batch size from above and
+    // below.
+    int batch_size(int n_items, int n_thread, int n_times=8) {
+        return std::min(std::max(4, (n_items + n_times*n_thread - 1)/(n_times*n_thread)), 1024);
+    }
+
     // Apply a functional to each cell group in parallel.
     template <typename L>
     void foreach_group(L&& fn) {
         threading::parallel_for::apply(0, cell_groups_.size(), task_system_.get(),
-            [&, fn = std::forward<L>(fn)](int i) { fn(cell_groups_[i]); });
+                                       [&, fn = std::forward<L>(fn)](int i) { fn(cell_groups_[i]); });
     }
 
     // Apply a functional to each cell group in parallel, supplying
@@ -204,13 +212,16 @@ private:
     template <typename L>
     void foreach_group_index(L&& fn) {
         threading::parallel_for::apply(0, cell_groups_.size(), task_system_.get(),
-            [&, fn = std::forward<L>(fn)](int i) { fn(cell_groups_[i], i); });
+                                       [&, fn = std::forward<L>(fn)](int i) { fn(cell_groups_[i], i); });
     }
 
     // Apply a functional to each local cell in parallel.
     template <typename L>
     void foreach_cell(L&& fn) {
-        threading::parallel_for::apply(0, communicator_.num_local_cells(), task_system_.get(), fn);
+        int n_cell = communicator_.num_local_cells();
+        int n_thread = task_system_->get_num_threads();
+        auto batch = batch_size(n_cell, n_thread);
+        threading::parallel_for::apply(0, n_cell, batch, task_system_.get(), fn);
     }
 };
 
