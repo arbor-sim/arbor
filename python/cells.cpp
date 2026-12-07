@@ -1203,6 +1203,8 @@ void register_cells(py::module& m) {
     decor
         .def(py::init<>())
         .def(py::init<const arb::decor&>())
+        .def("__copy__", [](const arb::decor& d) { return arb::decor(d); })
+        .def("__deepcopy__", [](const arb::decor& d, py::dict) { return arb::decor(d); }, "memo"_a)
         // Set cell-wide default values for properties
         .def("set_property",
              [](arb::decor& d,
