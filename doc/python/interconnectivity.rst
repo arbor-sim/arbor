@@ -70,6 +70,12 @@ Interconnectivity
                d    = 10 * U.ms # delay
                return [arbor.connection(source, target, weight, delay)]
 
+.. class:: external_connection
+
+    Describes an incoming connection from a cell in a remote simulation.
+    The source identifies the remote cell and its source index. The destination
+    is a local synapse label on the cell whose connections were requested.
+
 .. class:: gap_junction_connection
 
     Describes a gap junction between two gap junction sites.
