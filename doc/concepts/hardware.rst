@@ -45,6 +45,22 @@ An *execution context* contains the local thread pool, and optionally the GPU
 state and MPI communicator, if available. Users of the library configure
 contexts, which are passed to Arbor methods and types.
 
+Tuning a simulation
+-------------------
+
+Start with the automatic load balancer. If a simulation spends uneven amounts
+of time on different MPI ranks, compare the default decomposition with one that
+uses different cell group sizes. The :ref:`Python load balancing API <pydomdec>`
+accepts partition hints for each cell kind. Smaller groups give the CPU thread
+pool more work to distribute, while larger groups can be more efficient on a
+GPU. Use the same model and simulation time for each measurement.
+
+For a source build, ``ARB_VECTORIZE`` enables explicit SIMD code in generated
+mechanisms. Select an ``ARB_ARCH`` supported by the CPUs that will run the
+simulation. When a job launcher already binds processes, leave Arbor's process
+binding disabled. Thread binding can still be evaluated independently if Arbor
+was built with hwloc support.
+
 API
 ---
 
