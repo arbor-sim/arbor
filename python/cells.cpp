@@ -496,13 +496,13 @@ void register_cells(py::module& m) {
 
     m.def("intersect_region",
           [](const char* reg, const arb::cell_cv_data& cvs, const std::string& integrate_along) {
-              bool integrate_area;
-              if (integrate_along == "area") integrate_area = true;
-              else if (integrate_along == "length") integrate_area = false;
+              bool by_length;
+              if (integrate_along == "area") by_length = false;
+              else if (integrate_along == "length") by_length = true;
               else throw pyarb_error(util::pprintf("{} does not name a valid integration axis. "
                                                    "Only 'area' and 'length' are supported)", integrate_along));
 
-              auto object_vec = arb::intersect_region(arborio::parse_region_expression(reg).unwrap(), cvs, integrate_area);
+              auto object_vec = arb::intersect_region(arborio::parse_region_expression(reg).unwrap(), cvs, by_length);
               auto tuple_vec = std::vector<py::tuple>(object_vec.size());
               std::transform(object_vec.begin(), object_vec.end(), tuple_vec.begin(),
                              [](const auto& t)  { return py::make_tuple(t.idx, t.proportion); });
