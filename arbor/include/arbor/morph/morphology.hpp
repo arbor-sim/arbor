@@ -75,19 +75,14 @@ struct ARB_ARBOR_API mextent {
     // are present.
     bool test_invariants(const morphology&) const;
 
-    const mcable_list& cables() const {
-        return cables_;
-    }
+    const mcable_list& cables() const { return cables_; }
 
     bool operator==(const mextent& a) const { return cables_==a.cables_; }
     bool operator!=(const mextent& a) const { return cables_!=a.cables_; }
 
     bool intersects(const mcable_list& a) const;
     bool intersects(const mcable& a) const { return intersects(mcable_list{a}); }
-
-    bool intersects(const mextent& a) const {
-        return intersects(a.cables());
-    }
+    bool intersects(const mextent& a) const { return intersects(a.cables()); }
     bool intersects(mlocation loc) const {
         return intersects(mcable{loc.branch, loc.pos, loc.pos});
     }

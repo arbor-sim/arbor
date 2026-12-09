@@ -164,6 +164,9 @@ ARB_ARBOR_API locset on_components(double relpos, region reg);
 // Set of locations in the locset with duplicates removed, i.e. the support of the input multiset
 ARB_ARBOR_API locset support(locset);
 
+// Set of locations removing duplicates and coincident points.
+ARB_ARBOR_API locset unique(locset);
+
 } // namespace ls
 
 // Union of two locsets.
