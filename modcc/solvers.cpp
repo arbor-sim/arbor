@@ -78,8 +78,9 @@ void CnexpSolverVisitor::visit(AssignmentExpression *e) {
         return;
     }
     else if (r.is_homogeneous) {
-        // s' = a*s becomes s = s*exp(a*dt); use a_ as a local variable for the
-        // coefficient.
+        // s' = a*s becomes s = s*exp(a*dt), with exp(a*dt) replaced by its
+        // (1,1) Pade approximant (2 + a*dt)/(2 - a*dt); use a_ as a local
+        // variable for the coefficient.
         auto a_ = append_local(coef, "a_", statements_);
         auto s_update = fmt::format("{} = {}*(2 + {}*dt)/(2 - {}*dt)",
                                      s,    s,      a_,          a_);
@@ -99,7 +100,8 @@ void CnexpSolverVisitor::visit(AssignmentExpression *e) {
         //
         // Special case ('gating variable') when s' = (b-s)/a; rather
         // than implement more general algebraic simplification, jump
-        // straight to simplified update: s = b + (s-b)*exp(-dt/a).
+        // straight to simplified update: s = b + (s-b)*exp(-dt/a), with
+        // exp(-dt/a) replaced by its (1,1) Pade approximant (2*a - dt)/(2*a + dt).
 
         // Check for 'gating' case:
         if (auto bin = rhs->is_binary(); bin && bin->op() == tok::divide) {
