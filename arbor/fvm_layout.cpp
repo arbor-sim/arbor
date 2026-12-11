@@ -480,12 +480,14 @@ fvm_cv_discretize(const cable_cell& cell,
 }
 
 ARB_ARBOR_API fvm_cv_discretization fvm_cv_discretize(const std::vector<cable_cell>& cells,
-    const cable_cell_parameter_set& global_defaults,
-    const arb::execution_context& ctx)
-{
-    std::vector<fvm_cv_discretization> cell_disc(cells.size());
-    threading::parallel_for::apply(0, cells.size(), ctx.thread_pool.get(),
-          [&] (int i) { cell_disc[i]=fvm_cv_discretize(cells[i], global_defaults);});
+                                                      const cable_cell_parameter_set& global_defaults,
+                                                      const arb::execution_context& ctx) {
+    auto n_cell = cells.size();
+    auto n_thread = ctx.thread_pool->get_num_threads();
+    auto batch = threading::batch_size(n_cell, n_thread);
+    std::vector<fvm_cv_discretization> cell_disc(n_cell);
+    threading::parallel_for(0, n_cell, batch, ctx.thread_pool.get(),
+                            [&](int i) { cell_disc[i] = fvm_cv_discretize(cells[i], global_defaults);});
 
     fvm_cv_discretization combined;
     for (auto cell_idx: count_along(cells)) {
@@ -965,10 +967,15 @@ fvm_build_mechanism_data(const cable_cell_global_properties& gprop,
                          const std::unordered_map<cell_gid_type, std::vector<fvm_gap_junction>>& gj_conns,
                          const fvm_cv_discretization& D,
                          const execution_context& ctx) {
-    std::vector<fvm_mechanism_data> cell_mech(cells.size());
-    threading::parallel_for::apply(0, cells.size(), ctx.thread_pool.get(), [&] (int i) {
-        cell_mech[i] = fvm_build_mechanism_data(gprop, cells[i], gj_conns.at(gids[i]), D, i);
-    });
+    auto n_cell = cells.size();
+    auto n_thread = ctx.thread_pool->get_num_threads();
+    auto batch = threading::batch_size(n_cell, n_thread);
+    std::vector<fvm_mechanism_data> cell_mech(n_cell);
+
+    threading::parallel_for(0, n_cell, batch, ctx.thread_pool.get(),
+                            [&] (int i) {
+                                cell_mech[i] = fvm_build_mechanism_data(gprop, cells[i], gj_conns.at(gids[i]), D, i);
+                            });
 
     fvm_mechanism_data combined;
     for (auto cell_idx: count_along(cells)) {

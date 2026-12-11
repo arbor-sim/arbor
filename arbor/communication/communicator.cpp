@@ -217,13 +217,13 @@ void communicator::update_connections(const recipe& rec,
 
     // ensure there's no duplication in the src -> [ranks] table
     PE(sort_unique);
-    arb::threading::parallel_for::apply(0, gids_domains.size(), ctx_->thread_pool.get(),
-                                        [&](int i) {
-                                            auto& domain_gids = gids_domains[i];
-                                            ska_sort(domain_gids.begin(), domain_gids.end(),
-                                                     [](const cell_member_type& c) { return std::make_tuple(c.gid, c.index); });
-                                            util::unique_in_place(domain_gids);
-                                        });
+    threading::parallel_for(0, gids_domains.size(), ctx_->thread_pool.get(),
+                            [&](int i) {
+                                auto& domain_gids = gids_domains[i];
+                                ska_sort(domain_gids.begin(), domain_gids.end(),
+                                         [](const cell_member_type& c) { return std::make_tuple(c.gid, c.index); });
+                                util::unique_in_place(domain_gids);
+                            });
     PL(sort_unique);
 
     PE(gids);
@@ -251,9 +251,9 @@ void communicator::update_connections(const recipe& rec,
     // Sort the connections for each domain; num_domains_ independent sorts
     // parallelized trivially.
     PE(sort_local);
-    threading::parallel_for::apply(0, num_domains_, ctx_->thread_pool.get(),
-                                   [&](auto i) { ska_sort(connections_by_src_domain[i].begin(), connections_by_src_domain[i].end(),
-                                                          [](const connection& c) { return std::make_tuple(c.source.gid, c.source.index); }); });
+    threading::parallel_for(0, num_domains_, ctx_->thread_pool.get(),
+                            [&](auto i) { ska_sort(connections_by_src_domain[i].begin(), connections_by_src_domain[i].end(),
+                                                   [](const connection& c) { return std::make_tuple(c.source.gid, c.source.index); }); });
     PL(sort_local);
 
     PE(destructure);
