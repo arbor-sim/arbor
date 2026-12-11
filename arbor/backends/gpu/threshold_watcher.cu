@@ -57,6 +57,8 @@ void test_thresholds_impl(int size,
     }
 }
 
+// same as above, but also record time and cv of spikes.
+__global__
 void test_thresholds_record_impl(int size,
                           arb_value_type t_after,
                           arb_value_type t_before,
