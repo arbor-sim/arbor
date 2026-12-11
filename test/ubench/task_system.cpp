@@ -3,7 +3,6 @@
 // Start with pas (passive dendrite) mechanism
 
 #include <chrono>
-#include <iostream>
 #include <thread>
 
 #include <arbor/version.hpp>
@@ -16,16 +15,16 @@ using namespace arb;
 
 void run(unsigned long us_per_task, unsigned tasks, threading::task_system* ts) {
     auto duration = std::chrono::microseconds(us_per_task);
-    arb::threading::parallel_for::apply(
-            0, tasks, ts,
-            [&](unsigned i){std::this_thread::sleep_for(duration);});
+    arb::threading::parallel_for(
+        0, tasks, ts, [&](unsigned i) { std::this_thread::sleep_for(duration); });
 }
 
 void run_nested(unsigned long us_per_task, unsigned tasks, threading::task_system* ts) {
     auto duration = std::chrono::microseconds(us_per_task);
-    arb::threading::parallel_for::apply(0, tasks, ts, [&](unsigned i) {
-       arb::threading::parallel_for::apply(0, 1, ts, [&](unsigned i) {
-          std::this_thread::sleep_for(duration);});});
+    arb::threading::parallel_for(0, tasks, ts, [&](unsigned i) {
+        arb::threading::parallel_for(
+            0, 1, ts, [&](unsigned i) { std::this_thread::sleep_for(duration); });
+    });
 }
 
 void task_test_nested(benchmark::State& state) {

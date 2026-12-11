@@ -49,7 +49,7 @@ struct ftor_parallel_wait {
     void operator()() const {
         auto nthreads = ts->get_num_threads();
         auto duration = std::chrono::microseconds(100);
-        parallel_for::apply(0, nthreads, ts, [=](int i){ std::this_thread::sleep_for(duration);});
+        parallel_for(0, nthreads, ts, [=](int i){ std::this_thread::sleep_for(duration);});
     }
 
     task_system* ts;
@@ -176,7 +176,7 @@ TEST(task_group, parallel_for) {
         task_system ts(nthreads);
         for (int n = 0; n < 10000; n = !n ? 1 : 2 * n) {
             std::vector<int> v(n, -1);
-            parallel_for::apply(0, n, &ts, [&](int i) { v[i] = i; });
+            parallel_for(0, n, &ts, [&](int i) { v[i] = i; });
             for (int i = 0; i < n; i++) {
                 EXPECT_EQ(i, v[i]);
             }
@@ -244,9 +244,9 @@ TEST(task_group, nested_parallel_for) {
         for (int m = 1; m < 512; m *= 2) {
             for (int n = 0; n < 1000; n = !n ? 1 : 2 * n) {
                 std::vector<std::vector<int>> v(n, std::vector<int>(m, -1));
-                parallel_for::apply(0, n, &ts, [&](int i) {
+                parallel_for(0, n, &ts, [&](int i) {
                     auto& w = v[i];
-                    parallel_for::apply(0, m, &ts, [&](int j) { w[j] = i + j; });
+                    parallel_for(0, m, &ts, [&](int j) { w[j] = i + j; });
                 });
                 for (int i = 0; i < n; i++) {
                     for (int j = 0; j < m; j++) {
@@ -265,11 +265,11 @@ TEST(task_group, multi_nested_parallel_for) {
             for (int n = 0; n < 128; n = !n ? 1 : 2 * n) {
                 for (int p = 0; p < 16; p = !p ? 1 : 2 * p) {
                     std::vector<std::vector<std::vector<int>>> v(n, std::vector<std::vector<int>>(m, std::vector<int>(p, -1)));
-                    parallel_for::apply(0, n, &ts, [&](int i) {
+                    parallel_for(0, n, &ts, [&](int i) {
                         auto& w = v[i];
-                        parallel_for::apply(0, m, &ts, [&](int j) {
+                        parallel_for(0, m, &ts, [&](int j) {
                             auto& u = w[j];
-                            parallel_for::apply(0, p, &ts, [&](int k) {
+                            parallel_for(0, p, &ts, [&](int k) {
                                 u[k] = i + j + k;
                             });
                         });
@@ -295,8 +295,8 @@ TEST(task_group, nested_parallel_for_unbalanced) {
         for (int nthreads = 1; nthreads < 20; nthreads *= 4) {
             task_system ts(nthreads);
             std::vector<int> v(ntasks);
-            parallel_for::apply(0, ntasks, &ts, [&](int i) {
-                parallel_for::apply(0, 1, &ts, [&](int j) { v[i] = i; });
+            parallel_for(0, ntasks, &ts, [&](int i) {
+                parallel_for(0, 1, &ts, [&](int j) { v[i] = i; });
             });
             for (int i = 0; i < ntasks; i++) {
                 EXPECT_EQ(i, v[i]);
@@ -307,8 +307,8 @@ TEST(task_group, nested_parallel_for_unbalanced) {
         for (int nthreads = 1; nthreads < 20; nthreads *= 4) {
             task_system ts(nthreads);
             std::vector<int> v(ntasks);
-            parallel_for::apply(0, ntasks, batch_size, &ts, [&](int i) {
-              parallel_for::apply(0, 1, batch_size, &ts, [&](int j) { v[i] = i; });
+            parallel_for(0, ntasks, batch_size, &ts, [&](int i) {
+              parallel_for(0, 1, batch_size, &ts, [&](int j) { v[i] = i; });
             });
             for (int i = 0; i < ntasks; i++) {
                 EXPECT_EQ(i, v[i]);
@@ -321,8 +321,8 @@ TEST(task_group, nested_parallel_for_unbalanced) {
         for (int nthreads = 1; nthreads < 20; nthreads *= 4) {
             task_system ts(nthreads);
             std::vector<int> v(ntasks);
-            parallel_for::apply(0, 1, &ts, [&](int i) {
-                parallel_for::apply(0, ntasks, &ts, [&](int j) { v[j] = j; });
+            parallel_for(0, 1, &ts, [&](int i) {
+                parallel_for(0, ntasks, &ts, [&](int j) { v[j] = j; });
             });
             for (int i = 0; i < ntasks; i++) {
                 EXPECT_EQ(i, v[i]);
@@ -333,8 +333,8 @@ TEST(task_group, nested_parallel_for_unbalanced) {
         for (int nthreads = 1; nthreads < 20; nthreads *= 4) {
             task_system ts(nthreads);
             std::vector<int> v(ntasks);
-            parallel_for::apply(0, 1, batch_size, &ts, [&](int i) {
-                parallel_for::apply(0, ntasks, batch_size, &ts, [&](int j) { v[j] = j; });
+            parallel_for(0, 1, batch_size, &ts, [&](int i) {
+                parallel_for(0, ntasks, batch_size, &ts, [&](int j) { v[j] = j; });
             });
             for (int i = 0; i < ntasks; i++) {
                 EXPECT_EQ(i, v[i]);
@@ -349,9 +349,9 @@ TEST(task_group, multi_nested_parallel_for_unbalanced) {
     for (int nthreads = 1; nthreads < 20; nthreads*=4) {
         task_system ts(nthreads);
         std::vector<int> v(ntasks);
-        parallel_for::apply(0, ntasks, &ts, [&](int i) {
-            parallel_for::apply(0, 1, &ts, [&](int j) {
-                parallel_for::apply(0, 1, &ts, [&](int k) {
+        parallel_for(0, ntasks, &ts, [&](int i) {
+            parallel_for(0, 1, &ts, [&](int j) {
+                parallel_for(0, 1, &ts, [&](int k) {
                     v[i] = i;
                 });
             });
@@ -364,9 +364,9 @@ TEST(task_group, multi_nested_parallel_for_unbalanced) {
     for (int nthreads = 1; nthreads < 20; nthreads*=4) {
         task_system ts(nthreads);
         std::vector<int> v(ntasks);
-        parallel_for::apply(0, 1, &ts, [&](int i) {
-            parallel_for::apply(0, 1, &ts, [&](int j) {
-                parallel_for::apply(0, ntasks, &ts, [&](int k) {
+        parallel_for(0, 1, &ts, [&](int i) {
+            parallel_for(0, 1, &ts, [&](int j) {
+                parallel_for(0, ntasks, &ts, [&](int k) {
                     v[k] = k;
                 });
             });

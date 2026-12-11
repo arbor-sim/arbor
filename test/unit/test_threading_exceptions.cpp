@@ -129,7 +129,7 @@ TEST(test_exception, parallel_for_no_throw) {
     for (int nthreads = 1; nthreads < 20; nthreads*=2) {
         task_system ts(nthreads);
         for (int n = 1; n < 100; n*=2) {
-            EXPECT_NO_THROW(parallel_for::apply(0, n, &ts, [](int i) { std::this_thread::sleep_for(duration); }));
+            EXPECT_NO_THROW(parallel_for(0, n, &ts, [](int i) { std::this_thread::sleep_for(duration); }));
         }
     }
 }
@@ -139,7 +139,7 @@ TEST(test_exception, parallel_for_one_throw) {
         task_system ts(nthreads);
         for (int n = 1; n < 100; n*=2) {
             try {
-                parallel_for::apply(0, n, &ts, [n](int i) { if(i==n-1) {throw error(i);} });
+                parallel_for(0, n, &ts, [n](int i) { if(i==n-1) {throw error(i);} });
                 FAIL() << "Expected exception";
             }
             catch (error &e) {
@@ -157,7 +157,7 @@ TEST(test_exception, parallel_for_many_throw) {
         task_system ts(nthreads);
         for (int n = 1; n < 100; n*=2) {
             try {
-                parallel_for::apply(0, n, &ts, [](int i) { if(i%7 == 0) {throw error(i);} });
+                parallel_for(0, n, &ts, [](int i) { if(i%7 == 0) {throw error(i);} });
                 FAIL() << "Expected exception";
             }
             catch (error &e) {
@@ -175,7 +175,7 @@ TEST(test_exception, parallel_for_all_throw) {
         task_system ts(nthreads);
         for (int n = 1; n < 100; n*=2) {
             try {
-                parallel_for::apply(0, n, &ts, [](int i) { throw error(i); });
+                parallel_for(0, n, &ts, [](int i) { throw error(i); });
                 FAIL() << "Expected exception";
             }
             catch (error &e) {
@@ -193,8 +193,8 @@ TEST(test_exception, nested_parallel_for_no_throw) {
         task_system ts(nthreads);
         for (int m = 1; m < 50; m*=2) {
             for (int n = 1; n < 50; n = !n?1:2*n) {
-                EXPECT_NO_THROW(parallel_for::apply(0, n, &ts, [&](int i) {
-                    parallel_for::apply(0, m, &ts, [](int j) { std::this_thread::sleep_for(duration); });
+                EXPECT_NO_THROW(parallel_for(0, n, &ts, [&](int i) {
+                    parallel_for(0, m, &ts, [](int j) { std::this_thread::sleep_for(duration); });
                 }));
             }
         }
@@ -207,8 +207,8 @@ TEST(test_exception, nested_parallel_for_one_throw) {
         for (int m = 1; m < 100; m*=2) {
             for (int n = 1; n < 100; n = !n?1:2*n) {
                 try {
-                    parallel_for::apply(0, n, &ts, [&](int i) {
-                        parallel_for::apply(0, m, &ts, [](int j) { if (j == 0) {throw error(j);} });
+                    parallel_for(0, n, &ts, [&](int i) {
+                        parallel_for(0, m, &ts, [](int j) { if (j == 0) {throw error(j);} });
                     });
                     FAIL() << "Expected exception";
                 }
@@ -229,8 +229,8 @@ TEST(test_exception, nested_parallel_for_many_throw) {
         for (int m = 1; m < 100; m*=2) {
             for (int n = 1; n < 100; n = !n?1:2*n) {
                 try {
-                    parallel_for::apply(0, n, &ts, [&](int i) {
-                            parallel_for::apply(0, m, &ts, [](int j) { if (j%10 == 0) {throw error(j);} });
+                    parallel_for(0, n, &ts, [&](int i) {
+                            parallel_for(0, m, &ts, [](int j) { if (j%10 == 0) {throw error(j);} });
                     });
                     FAIL() << "Expected exception";
                 }
@@ -251,8 +251,8 @@ TEST(test_exception, nested_parallel_for_all_throw) {
         for (int m = 1; m < 100; m*=2) {
             for (int n = 1; n < 100; n = !n?1:2*n) {
                 try {
-                    parallel_for::apply(0, n, &ts, [&](int i) {
-                        parallel_for::apply(0, m, &ts, [](int j) { throw error(j); });
+                    parallel_for(0, n, &ts, [&](int i) {
+                        parallel_for(0, m, &ts, [](int j) { throw error(j); });
                     });
                     FAIL() << "Expected exception";
                 }
