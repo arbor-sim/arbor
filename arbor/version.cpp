@@ -1,10 +1,14 @@
-#include <arbor/version.hpp>
-#include <arbor/export.hpp>
 #include <string>
 #include <map>
 #include <variant>
 
+#include <arbor/version.hpp>
+#include <arbor/export.hpp>
+
 namespace arb {
+using config_val = std::variant<std::string, bool, int>;
+using config_map = std::map<std::string, config_val>;
+
 ARB_ARBOR_API const char* source_id = ARB_SOURCE_ID;
 ARB_ARBOR_API const char* arch = ARB_ARCH;
 ARB_ARBOR_API const char* build_config = ARB_BUILD_CONFIG;
@@ -15,8 +19,6 @@ ARB_ARBOR_API const char* version_dev = ARB_VERSION_DEV;
 ARB_ARBOR_API const char* version_dev = "";
 #endif
 ARB_ARBOR_API const char* full_build_id = ARB_FULL_BUILD_ID;
-
-using config_map = std::map<std::string, std::variant<std::string, bool, int>>;
 
 // returns Arbor configuration map
 ARB_ARBOR_API config_map get_arbor_config() {
@@ -36,8 +38,10 @@ ARB_ARBOR_API config_map get_arbor_config() {
     #ifdef ARB_HIP_ENABLED
         config["hip"] = true;
     #endif
-    #ifndef ARB_GPU_ENABLED
+    #ifdef ARB_GPU_ENABLED
         config["gpu"] = true;
+    #else
+        config["gpu"] = false;
     #endif
     #ifdef ARB_VECTORIZE_ENABLED
         config["vectorize"] = true;
@@ -57,7 +61,7 @@ ARB_ARBOR_API config_map get_arbor_config() {
     #ifdef ARB_BUNDLED_ENABLED
         config["bundled"] = true;
     #else
-        config["bundled"] = true;
+        config["bundled"] = false;
     #endif
     config["version"] = arb::version;
     config["source"] = arb::source_id;
