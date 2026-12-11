@@ -16,7 +16,7 @@ void ARB_ARBOR_API linear_merge_events(std::vector<event_span>& sources, pse_vec
     // Consume all events.
     for (;;) {
         // Now find the minimum
-        auto mevt =  spike_event{0, terminal_time, 0};;
+        auto mevt = spike_event{0, terminal_time, 0};
         auto midx = -1;
         for (auto idx = 0ull; idx < sources.size(); ++idx) {
             auto& source = sources[idx];
@@ -69,7 +69,21 @@ void ARB_ARBOR_API pqueue_merge_events(std::vector<event_span>& sources, pse_vec
 void ARB_ARBOR_API merge_events(std::vector<event_span>& sources, pse_vector &out, std::size_t n_evts) {
     out.reserve(out.size() + n_evts);
     auto n_queues = sources.size();
-    if (n_queues < 20) { // NOTE: MAGIC NUMBER, found by ubench/merge
+    // trivial case
+    if (1 == n_queues) {
+        out.insert(out.end(), sources[0].begin(), sources[0].end());
+    }
+    // slightly less trivial
+    else if (2 == n_queues) {
+        auto [alo, ahi] = sources[0];
+        auto [blo, bhi] = sources[1];
+        // pick minimum of two
+        while ((alo < ahi) && (blo < bhi)) out.push_back((*alo < *blo) ? *alo++ : *blo++);
+        // regress to bulk append
+        out.insert(out.end(), alo, ahi);
+        out.insert(out.end(), blo, bhi);
+    }
+    else if (n_queues < 10) { // NOTE: MAGIC NUMBER, found by ubench/merge
         linear_merge_events(sources, out);
     }
     else {

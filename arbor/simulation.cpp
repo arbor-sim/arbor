@@ -58,8 +58,8 @@ ARB_ARBOR_API void merge_cell_events(time_type t_from,
     PL(generators);
 
     PE(push_back);
-    spanbuf.push_back(pending);
-    spanbuf.push_back(old_events);
+    if (!pending.empty()) spanbuf.push_back(pending);
+    if (!old_events.empty()) spanbuf.push_back(old_events);
     PL(push_back);
 
     // merge all event source in to new events
