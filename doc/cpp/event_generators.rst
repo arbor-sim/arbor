@@ -74,9 +74,16 @@ with a given target and weight.
 
 .. cpp:function:: event_generator empty_generator(cell_local_label_type target, float weight)
 
-.. cpp:function:: event_generator regular_generator(cell_local_label_type target, float weight, const units::quantity& tstart, const units::quantity& dt, const units::quantity& tstop=terminal_time*units::ms)
+.. cpp:function:: event_generator regular_generator(cell_local_label_type target,
+                                                    float weight,
+                                                    const units::quantity& tstart,
+                                                    const units::quantity& dt,
+                                                    const units::quantity& tstop=terminal_time*units::ms,
+                                                    const units::quantity& tshift=0.0*units::ms)
 
-     Generate events at integer multiples of ``dt`` that lie between ``tstart`` and ``tstop``.
+     Generate events at integer multiples of ``dt`` shifted by ``tshift`` that
+     lie between ``tstart`` and ``tstop``, i.e. ``[t = n*dt + tshift s.t. t >=
+     tstart and t < tstop | n = 0...]``
 
 .. cpp:function:: event_generator poisson_generator(cell_local_label_type target, float weight, const units::quantity& tstart, const units::quantity& rate, seed_type seed=default_seed, const units::quantity& tstop=terminal_time*units::ms)
 

@@ -98,6 +98,58 @@ TEST(schedule, regular) {
     EXPECT_EQ(expected, as_vector(S.events(0.1, 1.01)));
 }
 
+TEST(schedule, regular_shifted) {
+    // normal offset
+    {
+        auto S = regular_schedule(0.00*arb::units::ms,
+                                  0.25*arb::units::ms,
+                                  2.00*arb::units::ms,
+                                  0.20*arb::units::ms);
+        // upper bound
+        auto E0 = std::vector<time_type>{0.20, 0.45, 0.70, 0.95};
+        EXPECT_EQ(E0, as_vector(S.events(0.0, 1.0)));
+        // cut off first entry
+        auto E1 = std::vector<time_type>{0.45, 0.70, 0.95};
+        EXPECT_EQ(E1, as_vector(S.events(0.3, 1.0)));
+    }
+    // negative offset
+    {
+        auto S = regular_schedule( 0.00*arb::units::ms,
+                                   0.50*arb::units::ms,
+                                   2.00*arb::units::ms,
+                                  -0.25*arb::units::ms);
+        // upper bound
+        auto E0 = std::vector<time_type>{0.25, 0.75, 1.25};
+        EXPECT_EQ(E0, as_vector(S.events(0.0, 1.5)));
+        // cut off first entry, too
+        auto E1 = std::vector<time_type>{0.75, 1.25};
+        EXPECT_EQ(E1, as_vector(S.events(0.3, 1.5)));
+    }
+    // offset larger than step
+    {
+        auto S = regular_schedule( 0.00*arb::units::ms,
+                                   0.50*arb::units::ms,
+                                   3.00*arb::units::ms,
+                                   0.75*arb::units::ms);
+        // upper bound
+        auto E0 = std::vector<time_type>{0.75, 1.25, 1.75, 2.25};
+        EXPECT_EQ(E0, as_vector(S.events(0.0, 2.5)));
+        // cut off first entry, too
+        auto E1 = std::vector<time_type>{1.25, 1.75, 2.25};
+        EXPECT_EQ(E1, as_vector(S.events(0.8, 2.5)));
+    }
+    // really large offset
+    {
+        auto S = regular_schedule( 0.00*arb::units::ms,  // start
+                                   1.00*arb::units::ms,  // step
+                                   50.0*arb::units::ms,  // stop
+                                   20.0*arb::units::ms); // shift
+        auto E0 = std::vector<time_type>{20.0, 21.0, 22.0, 23.0, 24.0,};
+        EXPECT_EQ(E0, as_vector(S.events(15.0, 25.0)));
+    }
+}
+
+
 TEST(schedule, regular_invariants) {
     SCOPED_TRACE("regular_invariants");
     run_invariant_checks(regular_schedule(0.3*arb::units::ms), 3, 12, 7);

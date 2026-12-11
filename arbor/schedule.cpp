@@ -127,8 +127,8 @@ schedule::schedule(): schedule(empty_schedule_impl{}) {}
 
 // Schedule at k·dt for integral k≥0 within the interval [t0, t1).
 struct ARB_ARBOR_API regular_schedule_impl {
-    explicit regular_schedule_impl(time_type t0, time_type dt, time_type t1):
-        t0_(t0), t1_(t1), dt_(dt), oodt_(1./dt) {
+    explicit regular_schedule_impl(time_type t0, time_type dt, time_type t1, time_type ts):
+        t0_(t0), t1_(t1), dt_(dt), oodt_(1./dt), shift_(ts) {
         if (!std::isfinite(t0_)) throw std::domain_error("Regular schedule: start must be finite and in [ms]");
         if (!std::isfinite(t1_)) throw std::domain_error("Regular schedule: stop must be finite and in [ms]");
         if (!std::isfinite(dt_)) throw std::domain_error("Regular schedule: step must be finite and in [ms]");
@@ -139,7 +139,7 @@ struct ARB_ARBOR_API regular_schedule_impl {
 
     void reset() {}
 
-    ARB_SERDES_ENABLE(regular_schedule_impl, t0_, t1_, dt_, oodt_);
+    ARB_SERDES_ENABLE(regular_schedule_impl, t0_, t1_, dt_, oodt_, shift_);
 
     template<typename K>
     void t_serialize(::arb::serializer& ser, const K& k) const {
@@ -148,6 +148,7 @@ struct ARB_ARBOR_API regular_schedule_impl {
         ARB_SERDES_WRITE(t0_);
         ARB_SERDES_WRITE(t1_);
         ARB_SERDES_WRITE(dt_);
+        ARB_SERDES_WRITE(shift_);
         ser.end_write_map();
     }
 
@@ -159,6 +160,7 @@ struct ARB_ARBOR_API regular_schedule_impl {
         ARB_SERDES_READ(t1_);
         ARB_SERDES_READ(dt_);
         oodt_ = 1.0/dt_;
+        ARB_SERDES_READ(shift_);
         ser.end_read_map();
     }
 
@@ -168,19 +170,21 @@ struct ARB_ARBOR_API regular_schedule_impl {
         t0 = std::max(t0, t0_);
         t1 = std::min(t1, t1_);
 
-        if (t1>t0) {
-            times_.reserve(1+std::size_t((t1-t0)*oodt_));
+        if (t1 > t0) {
+            // how far do we need to step until reaching t0?
+            // We want n*dt + shift >= t0
+            //      => n >= (t0 - shift)/dt
+            long long n = (t0 - shift_)*oodt_;
+            // however, we want to shift the sequence by `shift`, so `t` must be
+            // at least `shift`, i.e. n > 0.
+            if (n < 0) n = 0;
+            time_type t = n*dt_ + shift_;
+            while (t < t0) t = (++n)*dt_ + shift_;
 
-            long long n = t0*oodt_;
-            time_type t = n*dt_;
-
-            while (t<t0) {
-                t = (++n)*dt_;
-            }
-
-            while (t<t1) {
+            times_.reserve(1 + std::size_t((t1 - t0)*oodt_));
+            while (t < t1) {
                 times_.push_back(t);
-                t = (++n)*dt_;
+                t = (++n)*dt_ + shift_;
             }
         }
 
@@ -189,18 +193,23 @@ struct ARB_ARBOR_API regular_schedule_impl {
 
     void discard(std::size_t) {}
 
-    time_type t0_, t1_, dt_;
+    time_type t0_ = 0.0;
+    time_type t1_ = terminal_time;
+    time_type dt_;
     time_type oodt_;
+    time_type shift_ = 0.0;
 
     std::vector<time_type> times_;
 };
 
 schedule regular_schedule(const units::quantity& t0,
                           const units::quantity& dt,
-                          const units::quantity& t1) {
+                          const units::quantity& t1,
+                          const units::quantity& ts) {
     return schedule(regular_schedule_impl(t0.value_as(units::ms),
                                           dt.value_as(units::ms),
-                                          t1.value_as(units::ms)));
+                                          t1.value_as(units::ms),
+                                          ts.value_as(units::ms)));
 }
 
 schedule regular_schedule(const units::quantity& dt) { return regular_schedule(0*units::ms, dt); }

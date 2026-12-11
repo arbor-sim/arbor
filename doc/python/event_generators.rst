@@ -11,9 +11,11 @@ Generate sorted time points.
 
     Opaque representation of a schedule.
 
-.. py:function:: regular_schedule(t0, dt, t1 = None);
+.. py:function:: regular_schedule(tstart, dt, tstop=None, tshift=0.0*U.ms);
 
-    Regular schedule with start ``t0``, interval ``dt``, and optional end ``t1``.
+     Generate events at integer multiples of ``dt`` shifted by ``tshift`` that
+     lie between ``tstart`` and ``tstop``, i.e. ``[t = n*dt + tshift s.t. t >=
+     tstart and t < tstop | n = 0...]``.
 
 .. py:function:: regular_schedule(dt);
 

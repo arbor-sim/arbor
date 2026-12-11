@@ -97,10 +97,11 @@ private:
 
 // Constructors
 
-/// Regular schedule with start `t0`, interval `dt`, and optional end `t1`.
+/// Regular schedule with start `t0`, interval `dt`, and optional end `t1`, shifted by `ts`
 schedule ARB_ARBOR_API regular_schedule(const units::quantity& t0,
                                         const units::quantity& dt,
-                                        const units::quantity& t1 = std::numeric_limits<time_type>::max()*units::ms);
+                                        const units::quantity& t1 = terminal_time*units::ms,
+                                        const units::quantity& ts = 0.0*units::ms);
 
 /// Regular schedule with interval `dt`.
 schedule ARB_ARBOR_API regular_schedule(const units::quantity& dt);
