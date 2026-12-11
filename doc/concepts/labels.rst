@@ -427,6 +427,12 @@ Locset expressions
 
     Support of the multiset ``ls``, i.e., set of all points in the locset such that each appears once.
 
+.. label:: (unique ls:locset)
+
+    Collapse coincident points, i.e., the end of parents onto the beginning of
+    their children, then take the support of the result.
+
+
 .. _labels-region-expr:
 
 Region expressions
