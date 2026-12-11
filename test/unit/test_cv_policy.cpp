@@ -1,3 +1,4 @@
+#include <tuple>
 #include <vector>
 
 #include <arbor/cable_cell.hpp>
@@ -194,6 +195,22 @@ TEST(cv_policy, fixed_per_branch) {
             );
             EXPECT_TRUE(locset_eq(cell.provider(), expected, pol.cv_boundary_points(cell)));
         }
+    }
+}
+
+TEST(cv_policy, max_extent_round_off) {
+    // A cable length that is a whole number of extents must not get an extra
+    // CV from round-off in length/extent (e.g. 2.1/0.3 = 7.000000000000001).
+    using case_t = std::tuple<double, double, unsigned>;
+    for (auto [length, extent, ncv]: std::vector<case_t>{
+             {2.1, 0.3, 7}, {2.7, 0.3, 9}, {4.2, 0.3, 14}, {5.4, 0.3, 18}, {6.9, 0.3, 23},
+             {8.4, 0.3, 28}, {23., 2.3, 10}, {230., 2.3, 100}, {7., 0.7, 10}, {2.2, 0.3, 8}}) {
+        segment_tree tree;
+        tree.append(mnpos, {0, 0, 0, 1}, {length, 0, 0, 1}, 1);
+        cable_cell cell(morphology(tree), {});
+        cv_policy pol = cv_policy_max_extent_um(extent);
+        auto points = thingify(pol.cv_boundary_points(cell), cell.provider());
+        EXPECT_EQ(ncv+1, points.size()) << "length " << length << " extent " << extent;
     }
 }
 

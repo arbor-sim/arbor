@@ -90,13 +90,14 @@ struct cvp_cv_policy_max_extent {
         if (!nbranch || max_extent_<=0) return ls::nil();
 
         std::vector<mlocation> points;
-        double oomax_extent = 1./max_extent_;
         auto comps = components(cell.morphology(), thingify(domain_, cell.provider()));
 
         for (auto& comp: comps) {
             for (mcable c: comp) {
                 double cable_length = embed.integrate_length(c);
-                unsigned ncv = std::ceil(cable_length*oomax_extent);
+                // Allow for round-off in the ratio: 2.1/0.3 is 7.000000000000001
+                // in double precision, but 7 CVs of 0.3 um cover 2.1 um.
+                unsigned ncv = std::ceil(cable_length/max_extent_ - 1e-9);
                 double scale = (c.dist_pos-c.prox_pos)/ncv;
 
                 if (has_flag(flags_, cv_policy_flag::interior_forks)) {
