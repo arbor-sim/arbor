@@ -14,9 +14,9 @@ namespace arb {
 // Events delivered to targets on cells with a cell group.
 
 struct spike_event {
-    cell_lid_type target = -1;
-    float weight = 0;
-    time_type time = -1;
+    cell_lid_type target;
+    float weight;
+    time_type time;
 
     spike_event() = default;
     constexpr spike_event(cell_lid_type tgt, time_type t, arb_weight_type w) noexcept: target(tgt), weight(w), time(t) {}
