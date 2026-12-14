@@ -28,13 +28,15 @@ struct regular_schedule_shim: schedule_shim_base {
     using time_type = arb::units::quantity;
     using opt_time_type = std::optional<time_type>;
 
-    time_type tstart;
-    time_type dt = 0*arb::units::ms;
+    time_type tstart = 0.0 * arb::units::ms;
+    time_type dt = 0.0 * arb::units::ms;
     opt_time_type tstop;
+    time_type shift = 0.0 * arb::units::ms;
 
     regular_schedule_shim(const time_type& t0,
                           const time_type& delta_t,
-                          opt_time_type t1);
+                          opt_time_type t1,
+                          time_type ts);
 
     explicit regular_schedule_shim(const time_type& delta_t);
 
@@ -42,10 +44,12 @@ struct regular_schedule_shim: schedule_shim_base {
     void set_tstart(const time_type& t);
     void set_dt(const time_type& delta_t);
     void set_tstop(opt_time_type t);
+    void set_shift(const time_type& t);
 
     time_type get_tstart() const;
     time_type get_dt() const;
     opt_time_type get_tstop() const;
+    time_type get_shift() const;
 
     arb::schedule schedule() const override;
 
