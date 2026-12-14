@@ -495,14 +495,8 @@ void register_cells(py::module& m) {
           );
 
     m.def("intersect_region",
-          [](const char* reg, const arb::cell_cv_data& cvs, const std::string& integrate_along) {
-              bool integrate_area;
-              if (integrate_along == "area") integrate_area = true;
-              else if (integrate_along == "length") integrate_area = false;
-              else throw pyarb_error(util::pprintf("{} does not name a valid integration axis. "
-                                                   "Only 'area' and 'length' are supported)", integrate_along));
-
-              auto object_vec = arb::intersect_region(arborio::parse_region_expression(reg).unwrap(), cvs, integrate_area);
+          [](const char* reg, const arb::cell_cv_data& cvs, bool integrate_by_length) {
+              auto object_vec = arb::intersect_region(arborio::parse_region_expression(reg).unwrap(), cvs, integrate_by_length);
               auto tuple_vec = std::vector<py::tuple>(object_vec.size());
               std::transform(object_vec.begin(), object_vec.end(), tuple_vec.begin(),
                              [](const auto& t)  { return py::make_tuple(t.idx, t.proportion); });
@@ -510,7 +504,8 @@ void register_cells(py::module& m) {
           },
           "reg"_a,  "A region on a cell",
           "data"_a, "The data representing the CVs of the cell.",
-          "integrate_along"_a, "the axis of integration used to determine the proportion of the CV belonging to the region.",
+          py::kw_only(),
+          "integrate_by_length"_a=false, "Switch axis of integration to length rather than area to determine the proportion of the CV belonging to the region.",
           "Returns a list of [index, proportion] tuples identifying the CVs present in the region.\n"
           "`index` is the index of the CV in the cell_cv_data object provided as an argument.\n"
           "`proportion` is the proportion of the CV (itegrated by area or length) included in the region."

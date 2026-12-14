@@ -50,6 +50,8 @@ struct cv_proportion {
 // Construct cell_cv_geometry for cell from default cell discretization if it exists.
 ARB_ARBOR_API std::optional<cell_cv_data> cv_data(const cable_cell& cell);
 
-ARB_ARBOR_API std::vector<cv_proportion> intersect_region(const region& reg, const cell_cv_data& cvs, bool intergrate_by_length = false);
+ARB_ARBOR_API std::vector<cv_proportion> intersect_region(const region& reg,
+                                                          const cell_cv_data& cvs,
+                                                          bool intergrate_by_length = false);
 
 } //namespace arb
