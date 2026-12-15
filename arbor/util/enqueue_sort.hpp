@@ -447,10 +447,10 @@ inline const spike_event* enqueue_sort(spike_event* begin, spike_event* end, spi
     // this only bites on a queue denser than anything measured. Clamping rather
     // than falling back to the comparison sort keeps the fast path for such a
     // queue; the buckets just get busier than intended.
-    const std::size_t n_bucket = std::min(max_buckets,
-                                    std::max(min_buckets,
-                                             std::size_t(n_spike/events_per_bucket)));
-    const double scale = n_bucket/(hi - lo);
+    auto n_bucket = std::clamp(std::size_t(n_spike/events_per_bucket),
+                               min_buckets, max_buckets);
+
+    auto scale = n_bucket/(hi - lo);
 
     if (counts.size() < n_bucket + 1) counts.resize(n_bucket + 1);
     if (buckets.size() < n_spike) buckets.resize(n_spike);
@@ -469,8 +469,8 @@ inline const spike_event* enqueue_sort(spike_event* begin, spike_event* end, spi
     // form is free; those cost 3-8% and 10-18%.
     const double top = double(n_bucket - 1);
     for (std::size_t ix = 0; ix < n_spike; ++ix) {
-        double kf = std::fmax(0.0, std::fmin((begin[ix].time - lo)*scale, top));
-        std::uint16_t kk = std::uint16_t(std::size_t(kf));
+        auto kf = std::clamp((begin[ix].time - lo)*scale, 0.0, top);
+        auto kk = std::uint16_t(std::size_t(kf));
         buckets[ix] = kk;
         ++counts[kk];
     }
