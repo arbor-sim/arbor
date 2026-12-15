@@ -505,19 +505,21 @@ time_type simulation_state::run(time_type tfinal, time_type dt) {
                 // place (short queues) or in this thread's scratch buffer, and
                 // returns where, so the merge below can read it from there and
                 // the sorted events need no copy back into the queue.
-                auto& q = pending_events_[i];
+                auto& events = pending_events_[i];
+                auto n_event = events.size();
                 auto& scratch = event_sort_scratch_.local();
+                auto n_scratch = scratch.events.size();
                 // Geometric growth, so a queue that creeps upwards does not
                 // reallocate (and value-initialise) once per epoch.
-                if (scratch.events.size() < q.size()) scratch.events.resize(std::max(2*scratch.events.size(), q.size()));
-                const spike_event* sorted = enqueue_sort(q.data(), q.data() + q.size(),
+                if (n_scratch < n_event) scratch.events.resize(std::max(2*n_scratch, n_event));
+                const spike_event* sorted = enqueue_sort(events.data(), events.data() + n_event,
                                                          scratch.events.data(), scratch.counts, scratch.buckets);
                 PL(sort);
 
                 PE(merge_cell_events);
                 merge_cell_events(next.t0, next.t1,                                      // time range [from, to)
                                   util::range_pointer_view(event_lanes(next.id - 1)[i]), // last epoch's events
-                                  util::make_range(sorted, sorted + q.size()),           // current epoch's, sorted
+                                  util::make_range(sorted, sorted + n_event),            // current epoch's, sorted
                                   event_generators_[i],
                                   event_lanes(next.id)[i]);                              // out: merged events
                 PL(merge_cell_events);

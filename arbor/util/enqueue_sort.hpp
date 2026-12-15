@@ -418,24 +418,25 @@ inline const spike_event* enqueue_sort(spike_event* begin, spike_event* end, spi
         return begin;
     }
 
-    // Min/max over the queue, which decides the bucket width. Written branch-free
-    // on purpose: the obvious `if (t < lo) lo = t; else if (t > hi) hi = t;` is an
-    // early-exit chain, so a new minimum skips the max test, the two branches
-    // interact and the pattern is effectively arbitrary. Two independent fmin/fmax
-    // are unconditional and measure ~10% faster over the whole routine.
+    // Min/max over the queue, which decides the bucket width. Written
+    // branch-free on purpose: the obvious `if (t < lo) lo = t; else if (t > hi)
+    // hi = t;` is an early-exit chain, so a new minimum skips the max test, the
+    // two branches interact and the pattern is effectively arbitrary. Two
+    // independent fmin/fmax are unconditional and measure ~10% faster over the
+    // whole routine.
     double lo = begin[0].time;
     double hi = lo;
     for (std::size_t ix = 1; ix < n_spike; ++ix) {
-        const double t = begin[ix].time;
-        lo = std::fmin(lo, t);
-        hi = std::fmax(hi, t);
+        auto t = begin[ix].time;
+        lo     = std::fmin(lo, t);
+        hi     = std::fmax(hi, t);
     }
 
-    // Bucketing needs a non-empty and finite time range. With every event at the
-    // same time nb/(hi - lo) is infinite and the bucket index would be computed
-    // from 0*inf, and a NaN time is invisible to the range test above because
-    // fmin/fmax ignore it. Either way the queue goes to the comparison sort,
-    // which is what a degenerate bucketing collapses to in any case.
+    // Bucketing needs a non-empty and finite time range. With every event at
+    // the same time nb/(hi - lo) is infinite and the bucket index would be
+    // computed from 0*inf, and a NaN time is invisible to the range test above
+    // because fmin/fmax ignore it. Either way the queue goes to the comparison
+    // sort, which is what a degenerate bucketing collapses to in any case.
     if (lo >= hi) {
         std::sort(begin, end, event_less);
         return begin;
@@ -449,17 +450,16 @@ inline const spike_event* enqueue_sort(spike_event* begin, spike_event* end, spi
     // queue; the buckets just get busier than intended.
     auto n_bucket = std::clamp(std::size_t(n_spike/events_per_bucket),
                                min_buckets, max_buckets);
-
-    auto scale = n_bucket/(hi - lo);
+    auto scale    = n_bucket/(hi - lo);
 
     if (counts.size() < n_bucket + 1) counts.resize(n_bucket + 1);
     if (buckets.size() < n_spike) buckets.resize(n_spike);
     std::fill_n(counts.begin(), n_bucket, 0);
 
     // Count, keeping each event's bucket index for the scatter pass below.
-    // Recomputing it there costs a multiply and a convert to integer per
-    // event, which is a measurable share of the run; the index fits in 16 bits
-    // and the pass is already touching the event, so storing it is nearly free.
+    // Recomputing it there costs a multiply and a convert to integer per event,
+    // which is a measurable share of the run; the index fits in 16 bits and the
+    // pass is already touching the event, so storing it is nearly free.
     //
     // The clamp is done in floating point so that the only float-to-integer
     // conversion in the routine never sees a value it cannot represent: an
@@ -475,7 +475,10 @@ inline const spike_event* enqueue_sort(spike_event* begin, spike_event* end, spi
         ++counts[kk];
     }
 
-    // Prefix sums: c[k] becomes the start of bucket k.
+    // Prefix sums: counts[k] becomes the start of bucket k.
+    // NOTE: We could use a SIMD variant here that's substantially faster,
+    //       at least on my M5 MacBook; shaving off ~1s of a 18s run. However,
+    //       do we want to maintain roughly 5 variants of this function in SIMD?
     std::exclusive_scan(counts.begin(), counts.end(),
                         counts.begin(),
                         0);
@@ -489,11 +492,10 @@ inline const spike_event* enqueue_sort(spike_event* begin, spike_event* end, spi
 
     // Sort each bucket on the full key. Equal times cannot straddle a bucket
     // boundary, so the time order across buckets is already fixed.
-    std::size_t start = 0;
     for (std::size_t ix = 0; ix < n_bucket; ++ix) {
-        const std::size_t finish = counts[ix];
-        if (finish - start > 1) sort_bucket(scratch + start, scratch + finish);
-        start = finish;
+        auto beg = counts[ix];
+        auto end = counts[ix+1];
+        sort_bucket(scratch + beg, scratch + end);
     }
 
     return scratch;
@@ -503,7 +505,7 @@ inline const spike_event* enqueue_sort(spike_event* begin, spike_event* end, spi
 inline void enqueue_sort_inplace(spike_event* begin, spike_event* end, spike_event* scratch,
                                  std::vector<std::uint32_t>& counts,
                                  std::vector<std::uint16_t>& buckets) {
-    if (const spike_event* sorted = enqueue_sort(begin, end, scratch, counts, buckets); sorted != begin) {
+    if (auto* sorted = enqueue_sort(begin, end, scratch, counts, buckets); sorted != begin) {
         std::memcpy(begin, sorted, std::size_t(end - begin)*sizeof(spike_event));
     }
 }
