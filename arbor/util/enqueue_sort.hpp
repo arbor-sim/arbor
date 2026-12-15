@@ -30,7 +30,7 @@
 //
 // Correctness: the output is byte-for-byte the sequence a full-key sort
 // produces, for any input. This is the whole contract, and it is what the
-// tests in test/unit/test_enqueue_sort.cpp pin down. Two details matter:
+// tests in test/unit/test_enqueue_sort.cpp pin down. The details that matter:
 //
 //  - the bucket index is computed from the double's value, and identical
 //    doubles always land in the same bucket, so equal times never straddle a
@@ -38,13 +38,19 @@
 //    property: it orders -0.0 before +0.0, which double comparison calls
 //    equal, so it is not used;
 //  - if the time range is empty (every event at the same time) the whole queue
-//    goes to the comparison sort, since bucketing cannot help; a NaN time is
-//    ignored by fmin/fmax and so never shows up in that range, so it has to be
-//    looked for separately;
+//    goes to the comparison sort, since bucketing cannot help;
 //  - if the range is so extreme that its width does not survive the
 //    subtraction (hi - lo overflowing or underflowing to a non-finite value),
 //    the queue also goes to the comparison sort, rather than computing a
-//    garbage bucket index and writing outside the scratch buffer.
+//    garbage bucket index and writing outside the scratch buffer;
+//  - a NaN time is invisible to that range test, since fmin/fmax ignore it, and
+//    it is not hunted down: testing for one inside the min/max scan measured at
+//    10-18% of the whole routine, which no input in a simulation pays for.
+//    What is done instead is to clamp the bucket index in floating point, just
+//    before the only float-to-integer conversion in the routine, so a NaN lands
+//    in the last bucket: defined, in bounds, and the same every run. A
+//    comparison sort has no defined answer for NaN either, so nothing is given
+//    up against one.
 //
 // Measured against ska_sort, the sort this replaces. On the real captures the
 // comparison sorts run at these speeds (ns per event, minimum of runs):
@@ -142,14 +148,29 @@
 // the events, so equal-time events cannot be ordered that way. Branch-free
 // first stages, which compare an element with itself when a bucket is a
 // singleton, are both wrong under strict weak ordering as written and slower.
+// Four more, measured the same way against the landed header on both captures,
+// interleaved in one binary and in both orders so a layout artifact cannot pass
+// as a result: `std::bit_cast` instead of memcpy in conditional_swap (a wash,
+// -2% to +3%); moving the whole key into integers, time bits plus a folded
+// (target, weight) word, in the comparator (+4 to +8%, as with the hand-rolled
+// comparators tried before); scanning the range over the integer image of the
+// times instead of fmin/fmax (a wash on Brunel, +2 to +6% on busyring); and
+// computing the bucket index from the ordinal difference with a shift instead of
+// the float scale (-5 to -14%, because ordinal spacing is not value spacing once
+// a queue's window crosses a power of two, so the buckets come out uneven).
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <tuple>
+#include <numeric>
 #include <type_traits>
 #include <vector>
+
+#if defined(__aarch64__)
+#include <arm_neon.h>
+#endif
 
 #include <arbor/spike_event.hpp>
 
@@ -219,24 +240,23 @@ static_assert(sizeof(spike_event) == 16,
               "branchless conditional swap moves the event as two 64-bit words");
 
 // An event is 16 bytes of target/weight/time, so the swap selects two 64-bit
-// words. The casts to void* keep the type punning out of the way of compilers
-// that warn about memcpy to or from a class type.
+// words rather than fields.
 inline void conditional_swap(spike_event* a, spike_event* b) {
     const bool c = event_less(*b, *a);
     const std::uint64_t m = 0 - std::uint64_t(c); // all-ones iff the swap happens
     std::uint64_t a0, a1, b0, b1;
-    std::memcpy(&a0, static_cast<const void*>(a), 8);
-    std::memcpy(&a1, static_cast<const void*>(reinterpret_cast<const char*>(a) + 8), 8);
-    std::memcpy(&b0, static_cast<const void*>(b), 8);
-    std::memcpy(&b1, static_cast<const void*>(reinterpret_cast<const char*>(b) + 8), 8);
+    std::memcpy(&a0, a, 8);
+    std::memcpy(&a1, reinterpret_cast<const char*>(a) + 8, 8);
+    std::memcpy(&b0, b, 8);
+    std::memcpy(&b1, reinterpret_cast<const char*>(b) + 8, 8);
     const std::uint64_t na0 = (b0 & m) | (a0 & ~m);
     const std::uint64_t na1 = (b1 & m) | (a1 & ~m);
     const std::uint64_t nb0 = (a0 & m) | (b0 & ~m);
     const std::uint64_t nb1 = (a1 & m) | (b1 & ~m);
-    std::memcpy(static_cast<void*>(a), &na0, 8);
-    std::memcpy(static_cast<void*>(reinterpret_cast<char*>(a) + 8), &na1, 8);
-    std::memcpy(static_cast<void*>(b), &nb0, 8);
-    std::memcpy(static_cast<void*>(reinterpret_cast<char*>(b) + 8), &nb1, 8);
+    std::memcpy(a, &na0, 8);
+    std::memcpy(reinterpret_cast<char*>(a) + 8, &na1, 8);
+    std::memcpy(b, &nb0, 8);
+    std::memcpy(reinterpret_cast<char*>(b) + 8, &nb1, 8);
 }
 
 inline void insertion_sort(spike_event* begin, spike_event* end) {
@@ -374,20 +394,6 @@ inline void sort_bucket(spike_event* begin, spike_event* end) {
     std::sort(begin, end, event_less);
 }
 
-// Inclusive prefix sums over `c[0..nb)`, in place, leaving `c[k]` as the start of
-// bucket k. Four buckets are summed in parallel and the lanes converted to an
-// exclusive prefix with shifts, which turns a chain of nb dependent adds into
-// nb/4 groups of two dependent adds. The scalar loop keeps the tail (nb is not a
-// multiple of four) and is the only path on other architectures.
-inline void prefix_exclusive(std::uint32_t* c, std::size_t nb) {
-    std::uint32_t acc = 0;
-    for (std::size_t k = 0; k < nb; ++k) {
-        const std::uint32_t cc = c[k];
-        c[k] = acc;
-        acc += cc;
-    }
-}
-
 } // namespace enqueue_sort_detail
 
 // Sort [begin, end) by (time, target, weight). `scratch` must hold at least
@@ -404,10 +410,10 @@ inline const spike_event* enqueue_sort(spike_event* begin, spike_event* end, spi
                                        std::vector<std::uint16_t>& buckets) {
     using namespace enqueue_sort_detail;
 
-    const std::size_t n = std::size_t(end - begin);
-    if (n < 2) return begin;
+    const std::size_t n_spike = std::size_t(end - begin);
+    if (n_spike < 2) return begin;
 
-    if (n <= insertion_threshold) {
+    if (n_spike <= insertion_threshold) {
         insertion_sort(begin, end);
         return begin;
     }
@@ -419,8 +425,8 @@ inline const spike_event* enqueue_sort(spike_event* begin, spike_event* end, spi
     // are unconditional and measure ~10% faster over the whole routine.
     double lo = begin[0].time;
     double hi = lo;
-    for (std::size_t i = 1; i < n; ++i) {
-        const double t = begin[i].time;
+    for (std::size_t ix = 1; ix < n_spike; ++ix) {
+        const double t = begin[ix].time;
         lo = std::fmin(lo, t);
         hi = std::fmax(hi, t);
     }
@@ -441,37 +447,51 @@ inline const spike_event* enqueue_sort(spike_event* begin, spike_event* end, spi
     // this only bites on a queue denser than anything measured. Clamping rather
     // than falling back to the comparison sort keeps the fast path for such a
     // queue; the buckets just get busier than intended.
-    const std::size_t nb = std::min(max_buckets, std::max(min_buckets, std::size_t(n/events_per_bucket)));
-    const double scale = nb/(hi - lo);
+    const std::size_t n_bucket = std::min(max_buckets,
+                                    std::max(min_buckets,
+                                             std::size_t(n_spike/events_per_bucket)));
+    const double scale = n_bucket/(hi - lo);
 
-    if (counts.size() < nb + 1) counts.resize(nb + 1);
-    if (buckets.size() < n) buckets.resize(n);
-    std::uint32_t* c = counts.data();
-    std::uint16_t* ix = buckets.data();
-    std::memset(c, 0, nb*sizeof(std::uint32_t));
+    if (counts.size() < n_bucket + 1) counts.resize(n_bucket + 1);
+    if (buckets.size() < n_spike) buckets.resize(n_spike);
+    std::fill_n(counts.begin(), n_bucket, 0);
 
     // Count, keeping each event's bucket index for the scatter pass below.
     // Recomputing it there costs a multiply and a convert to integer per
     // event, which is a measurable share of the run; the index fits in 16 bits
     // and the pass is already touching the event, so storing it is nearly free.
-    for (std::size_t i = 0; i < n; ++i) {
-        const std::size_t k = std::size_t((begin[i].time - lo)*scale);
-        const std::uint16_t kk = std::uint16_t(k >= nb ? nb - 1 : k);
-        ix[i] = kk;
-        ++c[kk];
+    //
+    // The clamp is done in floating point so that the only float-to-integer
+    // conversion in the routine never sees a value it cannot represent: an
+    // index off the top is folded back by fmin, a negative one by fmax, and a
+    // NaN time - which both of those ignore - lands on `top`. Measured against
+    // an integer clamp, and against testing for NaN in the min/max scan, this
+    // form is free; those cost 3-8% and 10-18%.
+    const double top = double(n_bucket - 1);
+    for (std::size_t ix = 0; ix < n_spike; ++ix) {
+        double kf = std::fmax(0.0, std::fmin((begin[ix].time - lo)*scale, top));
+        std::uint16_t kk = std::uint16_t(std::size_t(kf));
+        buckets[ix] = kk;
+        ++counts[kk];
     }
 
     // Prefix sums: c[k] becomes the start of bucket k.
-    prefix_exclusive(c, nb);
+    std::exclusive_scan(counts.begin(), counts.end(),
+                        counts.begin(),
+                        0);
 
     // Scatter. Afterwards c[k] is the end of bucket k.
-    for (std::size_t i = 0; i < n; ++i) scratch[c[ix[i]]++] = begin[i];
+    for (std::size_t ix = 0; ix < n_spike; ++ix) {
+        auto bkt = buckets[ix];
+        auto cnt = counts[bkt]++;
+        scratch[cnt] = begin[ix];
+    }
 
     // Sort each bucket on the full key. Equal times cannot straddle a bucket
     // boundary, so the time order across buckets is already fixed.
     std::size_t start = 0;
-    for (std::size_t k = 0; k < nb; ++k) {
-        const std::size_t finish = c[k];
+    for (std::size_t ix = 0; ix < n_bucket; ++ix) {
+        const std::size_t finish = counts[ix];
         if (finish - start > 1) sort_bucket(scratch + start, scratch + finish);
         start = finish;
     }

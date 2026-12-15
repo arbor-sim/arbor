@@ -1,8 +1,10 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <random>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 #include <arbor/spike_event.hpp>
@@ -92,6 +94,30 @@ void check_sorted_same_multiset(const std::vector<spike_event>& events) {
         std::sort(out.begin(), out.end(), less_bits);
         EXPECT_EQ(want, out);
     }
+}
+
+// A NaN survives a comparison sort only as an artifact of its input order, so
+// nothing can be asserted about where a NaN-keyed event ends up relative to the
+// others - not even that two runs agree under spike_event's own ==, which
+// reports NaN != NaN. What can be asserted is the safety property the sort
+// promises, so compare on the raw bits instead.
+using event_bits = std::vector<std::pair<std::uint64_t, std::uint64_t>>;
+
+event_bits to_bits(const std::vector<spike_event>& v) {
+    auto bits = event_bits{};
+    for (const auto& e: v) {
+        std::uint64_t t; std::uint32_t w;
+        std::memcpy(&t, &e.time, sizeof(t));
+        std::memcpy(&w, &e.weight, sizeof(w));
+        bits.emplace_back(t, (std::uint64_t(e.target) << 32) | w);
+    }
+    return bits;
+}
+
+event_bits bits_as_set(std::vector<spike_event> v) {
+    auto bits = to_bits(v);
+    std::sort(bits.begin(), bits.end());
+    return bits;
 }
 
 } // namespace
@@ -274,6 +300,41 @@ TEST(enqueue_sort, huge_queue_clamps_buckets) {
             events[i] = spike_event(cell_lid_type(target(rng)), double(i % 3), 1.0f);
         }
         check_matches_reference(events);
+    }
+}
+
+TEST(enqueue_sort, nan_times_stay_defined_and_in_bounds) {
+    // A NaN time is invisible to the min/max scan, since fmin/fmax ignore it, so
+    // without the floating point clamp the bucket index would come from the
+    // undefined conversion of a NaN to an integer. The index is clamped in float
+    // instead, so a NaN lands on the last bucket. Pinned here: the run finishes,
+    // gives back exactly the events it was handed, and is the same every time.
+    const auto nan = std::numeric_limits<double>::quiet_NaN();
+    std::mt19937 rng(11);
+    std::uniform_int_distribution<int> target(0, 50);
+
+    for (const auto n_nan: {1, 5, 999}) {
+        auto events = std::vector<spike_event>(1000);
+        for (auto& e: events) e = spike_event(cell_lid_type(target(rng)), 1e-3*double(rng()%1000), 1.0f);
+        // Spread the NaNs over the front, the middle and the tail of the queue.
+        for (int i = 0; i < n_nan; ++i) events[events.size()*std::size_t(i)/std::size_t(n_nan)].time = nan;
+
+        auto scratch = std::vector<spike_event>(events.size());
+        auto counts = std::vector<std::uint32_t>{};
+        auto buckets = std::vector<std::uint16_t>{};
+
+        auto first = std::vector<spike_event>(events);
+        const spike_event* out = arb::enqueue_sort(first.data(), first.data() + first.size(),
+                                                  scratch.data(), counts, buckets);
+        auto got = std::vector<spike_event>(out, out + first.size());
+
+        auto second = std::vector<spike_event>(events);
+        out = arb::enqueue_sort(second.data(), second.data() + second.size(),
+                                scratch.data(), counts, buckets);
+        auto again = std::vector<spike_event>(out, out + second.size());
+
+        EXPECT_EQ(to_bits(got), to_bits(again)) << "same input, same output";
+        EXPECT_EQ(bits_as_set(events), bits_as_set(got)) << "output must be a permutation of the input";
     }
 }
 
