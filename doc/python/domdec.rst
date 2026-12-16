@@ -199,6 +199,12 @@ Therefore, the following data structures are used to describe domain decompositi
 
         A function for querying the domain id that a cell is assigned to (using global identifier :attr:`arbor.cell_member.gid`).
 
+    .. function:: local_gids()
+
+        Return a list of the global cell identifiers assigned to the local
+        domain. The list follows the order of :attr:`groups` and preserves the
+        order of the identifiers within each group.
+
     .. attribute:: num_domains
 
         The number of domains that the model is distributed over.

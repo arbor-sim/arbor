@@ -228,15 +228,6 @@ simulation is built using this :py:class:`~arbor.domain_decomposition`.
 
         Record all generated spikes from cells on this MPI rank.
 
-    .. attribute:: all
-
-        Record all generated spikes from cells on all MPI ranks.
-
-        **Note** This convenience method has non-trivial performance
-         implications as Arbor will collate all spikes on all ranks. Prefer
-         ``local`` unless you are absolutely required otherwise and willing to
-         pay the cost.
-
 Recording spikes
 ----------------
 
