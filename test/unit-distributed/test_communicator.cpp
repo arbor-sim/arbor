@@ -547,18 +547,8 @@ TEST(communicator, ring)
     EXPECT_TRUE(test_ring(D, C, [](cell_gid_type g){return g%2==1;}));
 }
 
-// Rewire the ring incrementally: the first cell on each rank drops its
-// connection and receives one from the opposite side of the ring instead,
-// usually from another rank. After the commit, spikes must be routed there.
-TEST(communicator, incremental_connections)
-{
-    unsigned N = g_context->distributed->size();
-    unsigned n_local = 10u;
-    unsigned n_global = n_local*N;
-
-    auto R = ring_recipe(n_global);
-    const auto D = partition_load_balance(R, g_context);
-
+// The source and target label resolution maps, as the simulation builds them.
+std::pair<label_resolution_map, label_resolution_map> label_maps(const recipe& R, const domain_decomposition_ptr& D) {
     std::vector<cell_gid_type> mc_gids, lif_gids;
     for (auto g: D->groups()) {
         auto& gids = g.kind == cell_kind::cable? mc_gids: lif_gids;
@@ -571,8 +561,22 @@ TEST(communicator, incremental_connections)
     auto local_targets = cell_labels_and_gids(mc_tgts, mc_gids);
     local_sources.append({lif_srcs, lif_gids});
     local_targets.append({lif_tgts, lif_gids});
-    auto source_map = label_resolution_map(g_context->distributed->gather_cell_labels_and_gids(local_sources));
-    auto target_map = label_resolution_map(local_targets);
+    return {label_resolution_map(g_context->distributed->gather_cell_labels_and_gids(local_sources)),
+            label_resolution_map(local_targets)};
+}
+
+// Rewire the ring incrementally: the first cell on each rank drops its
+// connection and receives one from the opposite side of the ring instead,
+// usually from another rank. After the commit, spikes must be routed there.
+TEST(communicator, incremental_connections)
+{
+    unsigned N = g_context->distributed->size();
+    unsigned n_local = 10u;
+    unsigned n_global = n_local*N;
+
+    auto R = ring_recipe(n_global);
+    const auto D = partition_load_balance(R, g_context);
+    const auto [source_map, target_map] = label_maps(R, D);
 
     auto C = communicator(R, D, g_context);
     C.update_connections(R, D, source_map, target_map);
@@ -604,6 +608,65 @@ TEST(communicator, incremental_connections)
     for (auto gid: gids) {
         auto src = gid == tgt? new_src: source_of(gid, n_global);
         spike_event expected{0u, src + 1.0f, float(gid)};
+        const auto& q = queues[group_map[gid]];
+        EXPECT_NE(std::find(q.begin(), q.end(), expected), q.end()) << "missing event on gid " << gid << " from " << src;
+    }
+}
+
+// Give the connections of the first two cells on each rank new weights, and
+// the first one a new delay. Only the new delay needs a commit; afterwards the
+// events must carry the new weights and times.
+TEST(communicator, modify_connections)
+{
+    unsigned N = g_context->distributed->size();
+    unsigned n_local = 10u;
+    unsigned n_global = n_local*N;
+
+    auto R = ring_recipe(n_global);
+    const auto D = partition_load_balance(R, g_context);
+    const auto [source_map, target_map] = label_maps(R, D);
+
+    auto C = communicator(R, D, g_context);
+    C.update_connections(R, D, source_map, target_map);
+
+    auto gids = get_gids(D);
+    ASSERT_LE(2u, gids.size());
+    // A connection onto gid from its source on the ring, which has weight gid and delay 1 ms.
+    auto conn = [&](cell_gid_type gid, float weight) { return cell_connection({source_of(gid, n_global), "src"}, {"tgt"}, weight, 1.0*U::ms); };
+    using mod_list = std::vector<std::tuple<cell_gid_type, cell_connection, float, U::quantity>>;
+    auto delayed = gids[0], weighted = gids[1];
+    auto new_weight = [](cell_gid_type gid) { return float(gid) + 0.5f; };
+
+    C.modify_connections(mod_list{{weighted, conn(weighted, weighted), new_weight(weighted), 1.0*U::ms}}, D, source_map, target_map);
+    EXPECT_FALSE(C.has_uncommitted_connections());
+    C.modify_connections(mod_list{{delayed, conn(delayed, delayed), new_weight(delayed), 3.0*U::ms}}, D, source_map, target_map);
+    EXPECT_TRUE(C.has_uncommitted_connections());
+    // Nothing must change if one entry has no match: the first entry matches,
+    // but the old connection of the second no longer exists.
+    EXPECT_THROW(C.modify_connections(mod_list{{weighted, conn(weighted, new_weight(weighted)), 7.f, 1.0*U::ms},
+                                               {delayed, conn(delayed, delayed), 7.f, 1.0*U::ms}}, D, source_map, target_map),
+                 missing_connection);
+    C.commit_connections();
+    EXPECT_FALSE(C.has_uncommitted_connections());
+    EXPECT_EQ(n_local, C.connections().size());
+    EXPECT_FLOAT_EQ(1.0, C.min_delay());
+
+    // Every cell fires.
+    std::vector<spike> local_spikes;
+    for (auto gid: gids) local_spikes.push_back(make_spike(gid));
+    auto spikes = C.exchange(local_spikes);
+    std::vector<arb::pse_vector> queues(C.num_local_cells());
+    C.make_event_queues(spikes, queues);
+
+    auto group_map = get_group_map(D);
+    std::size_t num_events = 0;
+    for (const auto& q: queues) num_events += q.size();
+    EXPECT_EQ(n_local, num_events);
+    for (auto gid: gids) {
+        auto src = source_of(gid, n_global);
+        auto weight = gid == delayed || gid == weighted? new_weight(gid): float(gid);
+        auto delay = gid == delayed? 3.0f: 1.0f;
+        spike_event expected{0u, src + delay, weight};
         const auto& q = queues[group_map[gid]];
         EXPECT_NE(std::find(q.begin(), q.end(), expected), q.end()) << "missing event on gid " << gid << " from " << src;
     }

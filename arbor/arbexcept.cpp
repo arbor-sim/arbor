@@ -60,7 +60,7 @@ bad_connection_target_gid::bad_connection_target_gid(cell_gid_type gid, int doma
 {}
 
 missing_connection::missing_connection(cell_gid_type gid, cell_member_type source):
-    arbor_exception(pprintf("Connection update error on cell {}: no matching connection from source {} left to remove.", gid, source)),
+    arbor_exception(pprintf("Connection update error on cell {}: no matching connection from source {} left.", gid, source)),
     gid(gid), source(source)
 {}
 

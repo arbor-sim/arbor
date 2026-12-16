@@ -105,11 +105,33 @@ simulation is built using this :py:class:`~arbor.domain_decomposition`.
         an exception is raised and no connection is removed. Call
         :py:func:`commit_connections` on all ranks before the next :py:func:`run`.
 
+    .. function:: modify_connections(connections)
+
+        Set the weight and delay of existing connections, e.g. to model
+        synaptic plasticity. ``connections`` is a list of
+        ``(target gid, connection, weight, delay)`` tuples, or the same with a
+        ``raw_connection``; the connection is matched as by
+        :py:func:`remove_connections`, against the network as it was before the
+        call, and gets the new ``weight`` and ``delay``. Pass the old value to
+        keep one of them. If an entry has no match left, an exception is raised
+        and nothing is changed.
+
+        New weights take effect at once. If a delay changes, call
+        :py:func:`commit_connections` on all ranks before the next
+        :py:func:`run`, as the minimum network delay may change. Events already
+        created from earlier spikes keep their weight and delay.
+
+        .. code-block:: python
+
+            old = A.connection((0, "src"), "tgt", 0.5, 2 * U.ms)
+            # Double the weight, keep the delay.
+            sim.modify_connections([(1, old, 1.0, 2 * U.ms)])
+
     .. function:: commit_connections()
 
-        Collective. Apply added and removed connections to the spike exchange
-        and update the minimum network delay. :py:func:`update_connections`
-        discards all such changes.
+        Collective. Apply added, removed, and modified connections to the spike
+        exchange and update the minimum network delay.
+        :py:func:`update_connections` discards all such changes.
 
     .. function:: reset()
 

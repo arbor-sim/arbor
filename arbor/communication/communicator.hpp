@@ -117,8 +117,21 @@ public:
                             const domain_decomposition_ptr dom_dec,
                             const label_resolution_map& target_resolution_map);
 
-    // Collective: make the changes of add_connections and remove_connections
-    // known to the ranks that own the sources.
+    // Set the weight and delay of one matching connection per entry, which
+    // holds the new weight and delay after the connection; matching is as for
+    // remove_connections, against the table as it was before the call. New
+    // weights take effect at once. Changed delays require a commit, as they
+    // may change the minimum delay.
+    void modify_connections(const std::vector<std::tuple<cell_gid_type, cell_connection, float, units::quantity>>& conns,
+                            const domain_decomposition_ptr dom_dec,
+                            const label_resolution_map& source_resolution_map,
+                            const label_resolution_map& target_resolution_map);
+    void modify_connections(const std::vector<std::tuple<cell_gid_type, raw_cell_connection, float, units::quantity>>& conns,
+                            const domain_decomposition_ptr dom_dec,
+                            const label_resolution_map& target_resolution_map);
+
+    // Collective: make the changes of add_connections, remove_connections, and
+    // modify_connections known to the ranks that own the sources.
     void commit_connections();
 
     // The local connection table was changed since the last commit.
@@ -139,8 +152,27 @@ private:
                               const domain_decomposition_ptr dom_dec,
                               const label_resolution_map* source_resolution_map,
                               const label_resolution_map& target_resolution_map);
+    // A connection in connections_ matched by an entry of remove_connections
+    // or modify_connections.
+    struct connection_match {
+        cell_size_type domain; // source domain
+        std::size_t index;     // in connections_
+    };
+    // Match each entry, whose first two elements are a target gid and a
+    // connection, to a distinct connection. Throws missing_connection if an
+    // entry has no match left.
+    template <typename Entry>
+    std::vector<connection_match> match_connections(const std::vector<Entry>& entries,
+                                                    const domain_decomposition_ptr dom_dec,
+                                                    const label_resolution_map* source_resolution_map,
+                                                    const label_resolution_map& target_resolution_map) const;
     template <typename C>
     void remove_connections_impl(const std::vector<std::tuple<cell_gid_type, C>>& conns,
+                                 const domain_decomposition_ptr dom_dec,
+                                 const label_resolution_map* source_resolution_map,
+                                 const label_resolution_map& target_resolution_map);
+    template <typename C>
+    void modify_connections_impl(const std::vector<std::tuple<cell_gid_type, C, float, units::quantity>>& conns,
                                  const domain_decomposition_ptr dom_dec,
                                  const label_resolution_map* source_resolution_map,
                                  const label_resolution_map& target_resolution_map);

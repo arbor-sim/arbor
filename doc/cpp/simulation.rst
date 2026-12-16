@@ -134,6 +134,24 @@ Class documentation
         As for :cpp:func:`add_connections`, :cpp:func:`commit_connections` must
         be called afterwards.
 
+    .. cpp:function:: void modify_connections(const std::vector<std::tuple<cell_gid_type, cell_connection, float, units::quantity>>& conns)
+                      void modify_connections(const std::vector<std::tuple<cell_gid_type, raw_cell_connection, float, units::quantity>>& conns)
+
+        Set the weight and delay of existing connections, e.g. to model
+        synaptic plasticity. Each entry is a target gid, a connection, and its
+        new weight and delay. The connection is matched exactly as by
+        :cpp:func:`remove_connections`, against the network as it was before
+        the call, so entries of one call cannot match each other's results.
+        Pass the old value to keep a weight or a delay. If an entry has no
+        match left, :cpp:class:`missing_connection` is thrown and nothing is
+        changed.
+
+        New weights take effect at once, without :cpp:func:`commit_connections`.
+        If a delay changes, :cpp:func:`commit_connections` must be called on all
+        ranks before the next :cpp:func:`run`, as the minimum network delay may
+        change. Events already created from earlier spikes keep their weight
+        and delay.
+
     .. cpp:function:: void commit_connections()
 
         Collective. Make added and removed connections known to the ranks that

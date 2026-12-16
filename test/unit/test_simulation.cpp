@@ -2,6 +2,8 @@
 
 #include <vector>
 #include <any>
+#include <limits>
+#include <stdexcept>
 
 #include <arbor/cable_cell.hpp>
 #include <arbor/common_types.hpp>
@@ -418,4 +420,86 @@ TEST(simulation, update_discards_connection_changes) {
     sim.add_connections(conn_list{{1, sub_threshold_connection()}});
     sim.update(rec);
     EXPECT_EQ((std::vector<cell_gid_type>{0}), fired(sim));
+}
+
+namespace {
+using mod_list = std::vector<std::tuple<cell_gid_type, cell_connection, float, U::quantity>>;
+using raw_mod_list = std::vector<std::tuple<cell_gid_type, raw_cell_connection, float, U::quantity>>;
+} // namespace
+
+TEST(simulation, modify_weight_needs_no_commit) {
+    auto rec = sub_threshold_pair();
+    auto sim = simulation(rec);
+    // 300 pA ms on 20 pF raise the potential by 15 mV, above the threshold.
+    // The delay is unchanged, so no commit is needed.
+    sim.modify_connections(mod_list{{1, sub_threshold_connection(), 300.f, 1*U::ms}});
+    EXPECT_EQ((std::vector<cell_gid_type>{0, 1}), fired(sim));
+}
+
+TEST(simulation, modify_raw_connections) {
+    auto rec = sub_threshold_pair();
+    auto sim = simulation(rec);
+    sim.modify_connections(raw_mod_list{{1, raw_cell_connection({0, 0}, {"tgt"}, 150.f, 1*U::ms), 300.f, 1*U::ms}});
+    EXPECT_EQ((std::vector<cell_gid_type>{0, 1}), fired(sim));
+}
+
+TEST(simulation, modify_delay_needs_commit) {
+    auto rec = sub_threshold_pair();
+    auto sim = simulation(rec);
+    sim.modify_connections(mod_list{{1, sub_threshold_connection(), 300.f, 2*U::ms}});
+    EXPECT_THROW(sim.run(5*U::ms, 0.025*U::ms), arbor_exception);
+    sim.commit_connections();
+    EXPECT_FLOAT_EQ(2.0, sim.min_delay());
+
+    std::vector<spike> spikes;
+    sim.set_local_spike_callback([&](const std::vector<spike>& s) { spikes.insert(spikes.end(), s.begin(), s.end()); });
+    sim.run(5*U::ms, 0.025*U::ms);
+    std::sort(spikes.begin(), spikes.end(), [](const auto& l, const auto& r) { return l.time < r.time; });
+    ASSERT_EQ(2u, spikes.size());
+    // Cell 0 fires at 1 ms, cell 1 when the event arrives 2 ms later.
+    EXPECT_EQ(0u, spikes[0].source.gid);
+    EXPECT_EQ(1u, spikes[1].source.gid);
+    EXPECT_NEAR(3.0, spikes[1].time, 0.025);
+}
+
+TEST(simulation, modify_delay_updates_min_delay) {
+    auto rec = sub_threshold_pair();
+    auto sim = simulation(rec);
+    sim.modify_connections(mod_list{{1, sub_threshold_connection(), 150.f, 0.5*U::ms}});
+    sim.commit_connections();
+    EXPECT_FLOAT_EQ(0.5, sim.min_delay());
+    // A time step of 0.3 ms is now larger than half the minimum delay.
+    EXPECT_THROW(sim.run(5*U::ms, 0.3*U::ms), arbor_exception);
+}
+
+TEST(simulation, modify_connections_needs_match) {
+    auto rec = sub_threshold_pair();
+    auto sim = simulation(rec);
+    auto nan = std::numeric_limits<float>::quiet_NaN();
+    // No match for the old weight.
+    EXPECT_THROW(sim.modify_connections(mod_list{{1, sub_threshold_connection(151.f), 300.f, 1*U::ms}}), missing_connection);
+    // Entries match against the network before the call, so the second entry
+    // can't match the result of the first; the first must not be applied.
+    EXPECT_THROW(sim.modify_connections(mod_list{{1, sub_threshold_connection(), 300.f, 1*U::ms},
+                                                 {1, sub_threshold_connection(300.f), 300.f, 1*U::ms}}), missing_connection);
+    // Invalid new values.
+    EXPECT_THROW(sim.modify_connections(mod_list{{1, sub_threshold_connection(), nan, 1*U::ms}}), std::domain_error);
+    EXPECT_THROW(sim.modify_connections(mod_list{{1, sub_threshold_connection(), 300.f, -1*U::ms}}), std::domain_error);
+    EXPECT_THROW(sim.modify_connections(mod_list{{1, sub_threshold_connection(), 300.f, nan*U::ms}}), std::domain_error);
+    // Nothing was changed: no commit is needed and cell 1 stays silent.
+    EXPECT_EQ((std::vector<cell_gid_type>{0}), fired(sim));
+}
+
+TEST(simulation, modify_connections_on_any_lid_of_label) {
+    auto rec = multi_synapse_pair();
+    auto sim = simulation(rec);
+    // The connection with weight 2 is on synapse 1, while resolving "syn"
+    // round robin afresh gives synapse 0. It is found anyway.
+    sim.modify_connections(mod_list{{1, multi_synapse_pair::syn_connection(2.f), 5.f, 1*U::ms}});
+    // Exactly that connection now has weight 5.
+    EXPECT_THROW(sim.remove_connections(conn_list{{1, multi_synapse_pair::syn_connection(2.f)}}), missing_connection);
+    sim.remove_connections(conn_list{{1, multi_synapse_pair::syn_connection(5.f)}});
+    EXPECT_THROW(sim.remove_connections(conn_list{{1, multi_synapse_pair::syn_connection(5.f)}}), missing_connection);
+    sim.commit_connections();
+    sim.run(1*U::ms, 0.025*U::ms);
 }

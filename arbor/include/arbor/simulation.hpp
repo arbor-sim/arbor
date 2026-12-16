@@ -67,8 +67,19 @@ struct ARB_ARBOR_API simulation {
     void remove_connections(const std::vector<std::tuple<cell_gid_type, cell_connection>>& conns);
     void remove_connections(const std::vector<std::tuple<cell_gid_type, raw_cell_connection>>& conns);
 
-    // Collective: apply the changes of add_connections and remove_connections
-    // to the spike exchange and update the minimum network delay.
+    // Set the weight and delay of one matching connection per entry of
+    // (target gid, connection, new weight, new delay). Connections match as
+    // for remove_connections, against the network as it was before the call.
+    // New weights take effect at once. If a delay changes, commit_connections
+    // must be called on all ranks before the next call to run, as the minimum
+    // network delay may change. Throws arb::missing_connection, without
+    // changing anything, if an entry has no match.
+    void modify_connections(const std::vector<std::tuple<cell_gid_type, cell_connection, float, units::quantity>>& conns);
+    void modify_connections(const std::vector<std::tuple<cell_gid_type, raw_cell_connection, float, units::quantity>>& conns);
+
+    // Collective: apply the changes of add_connections, remove_connections,
+    // and modify_connections to the spike exchange and update the minimum
+    // network delay.
     void commit_connections();
 
     void reset();

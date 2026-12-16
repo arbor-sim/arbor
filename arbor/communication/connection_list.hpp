@@ -52,6 +52,14 @@ struct connections_list {
         for (const auto& con: cons) push_back(con);
     }
 
+    // Set the weight of connection i, which must be from domain dom. The
+    // minimum weight of the domain stays a lower bound, but is no longer
+    // exact once a weight is raised; rebuilding the table makes it exact.
+    void set_weight(std::size_t dom, std::size_t i, float weight) {
+        weights[i] = weight;
+        if (weight < min_weights[dom]) min_weights[dom] = weight;
+    }
+
     // The connection at index i, which must be from source src.
     connection at(std::size_t i, cell_member_type src) const {
         return {.source=src, .target=dests[i], .weight=weights[i], .delay=delays[i], .index_on_domain=idx_on_domain[i]};

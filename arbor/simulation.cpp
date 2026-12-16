@@ -80,6 +80,9 @@ struct simulation_state {
     template <typename C>
     void remove_connections(const std::vector<std::tuple<cell_gid_type, C>>& conns);
 
+    template <typename C>
+    void modify_connections(const std::vector<std::tuple<cell_gid_type, C, float, units::quantity>>& conns);
+
     void commit_connections();
 
     void reset();
@@ -357,6 +360,19 @@ void simulation_state::remove_connections(const std::vector<std::tuple<cell_gid_
     PL(arbor);
 }
 
+template <typename C>
+void simulation_state::modify_connections(const std::vector<std::tuple<cell_gid_type, C, float, units::quantity>>& conns) {
+    PE(arbor);
+    if constexpr (std::is_same_v<C, cell_connection>) {
+        if (!resolve_sources_ && !conns.empty()) throw resolution_disabled{std::get<0>(conns.front())};
+        communicator_.modify_connections(conns, ddc_, source_resolution_map_, target_resolution_map_);
+    }
+    else {
+        communicator_.modify_connections(conns, ddc_, target_resolution_map_);
+    }
+    PL(arbor);
+}
+
 void simulation_state::commit_connections() {
     PE(arbor);
     communicator_.commit_connections();
@@ -433,7 +449,7 @@ time_type simulation_state::run(time_type tfinal, time_type dt) {
     PE(run);
 
     if (communicator_.has_uncommitted_connections()) {
-        throw arbor_exception("simulation: connections were added or removed without calling commit_connections before run");
+        throw arbor_exception("simulation: connections were added, removed, or given new delays without calling commit_connections before run");
     }
     if (!std::isfinite(dt) || dt <= 0) throw std::domain_error("simulation: dt must be finite, positive, and in [ms]");
     if (!std::isfinite(tfinal) || tfinal < 0) throw std::domain_error("simulation: tfinal must be finite, positive, and in [ms]");
@@ -655,6 +671,14 @@ void simulation::remove_connections(const std::vector<std::tuple<cell_gid_type, 
 
 void simulation::remove_connections(const std::vector<std::tuple<cell_gid_type, raw_cell_connection>>& conns) {
     impl_->remove_connections(conns);
+}
+
+void simulation::modify_connections(const std::vector<std::tuple<cell_gid_type, cell_connection, float, units::quantity>>& conns) {
+    impl_->modify_connections(conns);
+}
+
+void simulation::modify_connections(const std::vector<std::tuple<cell_gid_type, raw_cell_connection, float, units::quantity>>& conns) {
+    impl_->modify_connections(conns);
 }
 
 void simulation::commit_connections() { impl_->commit_connections(); }

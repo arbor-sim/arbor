@@ -76,6 +76,41 @@ class TestIncrementalConnections(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             sim.run(5 * U.ms, 0.025 * U.ms)
 
+    def test_modify_weight(self):
+        sim = A.simulation(sub_threshold_pair())
+        # The delay is unchanged, so no commit is needed.
+        sim.modify_connections([(1, connection(), 300.0, 1 * U.ms)])
+        self.assertEqual([0, 1], fired(sim))
+
+    def test_modify_raw(self):
+        sim = A.simulation(sub_threshold_pair())
+        raw = A.raw_connection((0, 0), "tgt", 150.0, 1 * U.ms)
+        sim.modify_connections([(1, raw, 300.0, 1 * U.ms)])
+        self.assertEqual([0, 1], fired(sim))
+
+    def test_modify_delay_requires_commit(self):
+        sim = A.simulation(sub_threshold_pair())
+        sim.modify_connections([(1, connection(), 300.0, 2 * U.ms)])
+        with self.assertRaises(RuntimeError):
+            sim.run(5 * U.ms, 0.025 * U.ms)
+        sim.commit_connections()
+        self.assertEqual([0, 1], fired(sim))
+
+    def test_modify_delay_updates_min_delay(self):
+        sim = A.simulation(sub_threshold_pair())
+        sim.modify_connections([(1, connection(), 150.0, 0.25 * U.ms)])
+        sim.commit_connections()
+        # A time step of 0.2 ms is now larger than half the minimum delay.
+        with self.assertRaises(RuntimeError):
+            sim.run(5 * U.ms, 0.2 * U.ms)
+
+    def test_modify_missing(self):
+        sim = A.simulation(sub_threshold_pair())
+        with self.assertRaises(RuntimeError):
+            sim.modify_connections([(1, connection(weight=151.0), 300.0, 1 * U.ms)])
+        # Nothing was changed.
+        self.assertEqual([0], fired(sim))
+
     def test_commit_updates_min_delay(self):
         sim = A.simulation(sub_threshold_pair())
         sim.add_connections([(1, connection(delay=0.25))])

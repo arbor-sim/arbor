@@ -1,11 +1,14 @@
 #include <algorithm>
+#include <cmath>
 #include <numeric>
 #include <utility>
 #include <vector>
 #include <limits>
 #include <bit>
 #include <optional>
+#include <stdexcept>
 #include <tuple>
+#include <type_traits>
 
 #include <arbor/assert.hpp>
 #include <arbor/common_types.hpp>
@@ -369,26 +372,35 @@ void communicator::add_connections_impl(const std::vector<std::tuple<cell_gid_ty
     PL(add_conns);
 }
 
-template <typename C>
-void communicator::remove_connections_impl(const std::vector<std::tuple<cell_gid_type, C>>& conns,
-                                           const domain_decomposition_ptr dom_dec,
-                                           const label_resolution_map* source_resolution_map,
-                                           const label_resolution_map& target_resolution_map) {
-    PE(remove_conns);
-    // A removal matches any connection with the same source and target cells,
+template <typename Entry>
+std::vector<communicator::connection_match>
+communicator::match_connections(const std::vector<Entry>& entries,
+                                const domain_decomposition_ptr dom_dec,
+                                const label_resolution_map* source_resolution_map,
+                                const label_resolution_map& target_resolution_map) const {
+    using C = std::decay_t<std::tuple_element_t<1, Entry>>;
+    // An entry matches any connection with the same source and target cells,
     // weight, and delay whose lids are among those the labels refer to; the
     // selection policy plays no role. If both labels refer to a single lid,
-    // the removal is exact; otherwise it may match on any of several lids.
-    // Both kinds are binned by source domain.
-    struct any_lid_removal {
+    // the match is exact; otherwise it may be on any of several lids. Both
+    // kinds are binned by source domain.
+    struct exact_entry {
+        connection con;
+        cell_gid_type tgt_gid;
+        std::size_t entry;
+    };
+    struct any_lid_entry {
         connection con; // lids are those of the first match candidate
         range_set src_lids;
         range_set tgt_lids;
         cell_gid_type tgt_gid;
+        std::size_t entry;
     };
-    std::vector<std::vector<std::pair<connection, cell_gid_type>>> removed(num_domains_);
-    std::vector<std::vector<any_lid_removal>> any_lid(num_domains_);
-    for (const auto& [tgt_gid, conn]: conns) {
+    std::vector<std::vector<exact_entry>> exact(num_domains_);
+    std::vector<std::vector<any_lid_entry>> any_lid(num_domains_);
+    for (std::size_t entry = 0; entry < entries.size(); ++entry) {
+        const auto tgt_gid = std::get<0>(entries[entry]);
+        const auto& conn = std::get<1>(entries[entry]);
         auto src_gid = conn.source.gid;
         check_gids(tgt_gid, src_gid, num_total_cells_, dom_dec);
         range_set src_lids;
@@ -409,19 +421,16 @@ void communicator::remove_connections_impl(const std::vector<std::tuple<cell_gid
                               .index_on_domain=dom_dec->index_on_domain(tgt_gid)};
         auto src_dom = dom_dec->gid_domain(src_gid);
         if (src_lids.size == 1 && tgt_lids.size == 1) {
-            removed[src_dom].emplace_back(con, tgt_gid);
+            exact[src_dom].push_back({con, tgt_gid, entry});
         }
         else {
-            any_lid[src_dom].push_back({con, std::move(src_lids), std::move(tgt_lids), tgt_gid});
+            any_lid[src_dom].push_back({con, std::move(src_lids), std::move(tgt_lids), tgt_gid, entry});
         }
     }
-    if (conns.empty()) {
-        PL(remove_conns);
-        return;
-    }
 
-    // Mark first and compact afterwards, so errors leave the table intact.
-    std::vector<char> erase(connections_.size(), 0);
+    std::vector<connection_match> matched(entries.size());
+    // Connections already matched by an entry.
+    std::vector<char> taken(connections_.size(), 0);
     const auto& cs = connections_;
     // Within a source, connections are identified by target, weight, and delay.
     auto key_of = [&](std::size_t ix) { return std::make_tuple(cs.idx_on_domain[ix], cs.dests[ix], cs.weights[ix], cs.delays[ix]); };
@@ -437,20 +446,20 @@ void communicator::remove_connections_impl(const std::vector<std::tuple<cell_gid
         return it == lut.end() ? std::pair<std::size_t, std::size_t>{0, 0} : it->second;
     };
     for (auto domain: util::make_span(0, num_domains_)) {
-        auto& rem = removed[domain];
+        auto& rem = exact[domain];
         std::sort(rem.begin(), rem.end(),
-                  [&](const auto& l, const auto& r) { return std::make_tuple(l.first.source, key(l.first)) < std::make_tuple(r.first.source, key(r.first)); });
+                  [&](const auto& l, const auto& r) { return std::make_tuple(l.con.source, key(l.con)) < std::make_tuple(r.con.source, key(r.con)); });
         for (std::size_t r = 0; r < rem.size();) {
-            const auto source = rem[r].first.source;
+            const auto source = rem[r].con.source;
             auto r_end = r;
-            while (r_end < rem.size() && rem[r_end].first.source == source) ++r_end;
+            while (r_end < rem.size() && rem[r_end].con.source == source) ++r_end;
             const auto [run, run_end] = run_of(domain, source);
 
             // One sweep over the run, looking up each connection among this
-            // source's removals, which are sorted by key. Equal keys form a
-            // group; next[g] is the next unmatched removal of the group at g.
+            // source's entries, which are sorted by key. Equal keys form a
+            // group; next[g] is the next unmatched entry of the group at g.
             keys.clear();
-            for (auto i = r; i < r_end; ++i) keys.push_back(key(rem[i].first));
+            for (auto i = r; i < r_end; ++i) keys.push_back(key(rem[i].con));
             next.resize(keys.size());
             std::iota(next.begin(), next.end(), 0);
             for (auto ix = run; ix < run_end; ++ix) {
@@ -459,27 +468,28 @@ void communicator::remove_connections_impl(const std::vector<std::tuple<cell_gid
                 if (lo == keys.end() || *lo != k) continue;
                 auto g = lo - keys.begin();
                 if (next[g] < keys.size() && keys[next[g]] == k) {
-                    erase[ix] = 1;
+                    taken[ix] = 1;
+                    matched[rem[r + next[g]].entry] = {cell_size_type(domain), ix};
                     ++next[g];
                 }
             }
-            // Every removal must have been matched.
+            // Every entry must have been matched.
             for (std::size_t g = 0; g < keys.size();) {
                 auto g_end = g;
                 while (g_end < keys.size() && keys[g_end] == keys[g]) ++g_end;
-                if (next[g] < g_end) throw arb::missing_connection(rem[r + next[g]].second, source);
+                if (next[g] < g_end) throw arb::missing_connection(rem[r + next[g]].tgt_gid, source);
                 g = g_end;
             }
             r = r_end;
         }
     }
 
-    // Removals that may match on several lids; each takes the first remaining
-    // match. This only fails if there are fewer matches than removals:
-    // - Matching the exact removals first can't take a match away, as an exact
-    //   removal only takes a copy of the connection it names, and copies are
+    // Entries that may match on several lids; each takes the first remaining
+    // match. This only fails if there are fewer matches than entries:
+    // - Matching the exact entries first can't take a match away, as an exact
+    //   entry only takes a copy of the connection it names, and copies are
     //   interchangeable.
-    // - Every lid belongs to exactly one label, so two removals have either
+    // - Every lid belongs to exactly one label, so two entries have either
     //   the same candidates or none in common.
     std::vector<std::vector<std::size_t>> candidates;
     auto cell_key = [](const connection& con) { return std::make_tuple(con.index_on_domain, con.weight, con.delay); };
@@ -493,7 +503,7 @@ void communicator::remove_connections_impl(const std::vector<std::tuple<cell_gid
             while (r_end < rem.size() && rem[r_end].con.source.gid == src_gid) ++r_end;
             std::vector<decltype(cell_key(rem[r].con))> cell_keys;
             for (auto i = r; i < r_end; ++i) cell_keys.push_back(cell_key(rem[i].con));
-            // The source lids any of these removals may refer to.
+            // The source lids any of these entries may refer to.
             std::vector<cell_lid_type> src_lids;
             for (auto i = r; i < r_end; ++i) {
                 for (const auto& range: rem[i].src_lids.ranges) {
@@ -507,7 +517,7 @@ void communicator::remove_connections_impl(const std::vector<std::tuple<cell_gid
             for (auto src_lid: src_lids) {
                 const auto [run, run_end] = run_of(domain, {src_gid, src_lid});
                 for (auto ix: util::make_span(run, run_end)) {
-                    if (erase[ix]) continue;
+                    if (taken[ix]) continue;
                     auto [first, last] = std::equal_range(cell_keys.begin(), cell_keys.end(),
                                                           std::make_tuple(cs.idx_on_domain[ix], cs.weights[ix], cs.delays[ix]));
                     for (auto i = first - cell_keys.begin(); i < last - cell_keys.begin(); ++i) {
@@ -517,13 +527,31 @@ void communicator::remove_connections_impl(const std::vector<std::tuple<cell_gid
                 }
             }
             for (std::size_t i = 0; i < candidates.size(); ++i) {
-                auto match = std::find_if(candidates[i].begin(), candidates[i].end(), [&](auto ix) { return !erase[ix]; });
+                auto match = std::find_if(candidates[i].begin(), candidates[i].end(), [&](auto ix) { return !taken[ix]; });
                 if (match == candidates[i].end()) throw arb::missing_connection(rem[r + i].tgt_gid, rem[r + i].con.source);
-                erase[*match] = 1;
+                taken[*match] = 1;
+                matched[rem[r + i].entry] = {cell_size_type(domain), *match};
             }
             r = r_end;
         }
     }
+    return matched;
+}
+
+template <typename C>
+void communicator::remove_connections_impl(const std::vector<std::tuple<cell_gid_type, C>>& conns,
+                                           const domain_decomposition_ptr dom_dec,
+                                           const label_resolution_map* source_resolution_map,
+                                           const label_resolution_map& target_resolution_map) {
+    PE(remove_conns);
+    // Match first and compact afterwards, so errors leave the table intact.
+    const auto matched = match_connections(conns, dom_dec, source_resolution_map, target_resolution_map);
+    if (conns.empty()) {
+        PL(remove_conns);
+        return;
+    }
+    std::vector<char> erase(connections_.size(), 0);
+    for (const auto& m: matched) erase[m.index] = 1;
 
     connections_list kept;
     kept.reserve(connections_.size() - conns.size());
@@ -538,6 +566,37 @@ void communicator::remove_connections_impl(const std::vector<std::tuple<cell_gid
     connections_ = std::move(kept);
     uncommitted_ = true;
     PL(remove_conns);
+}
+
+template <typename C>
+void communicator::modify_connections_impl(const std::vector<std::tuple<cell_gid_type, C, float, units::quantity>>& conns,
+                                           const domain_decomposition_ptr dom_dec,
+                                           const label_resolution_map* source_resolution_map,
+                                           const label_resolution_map& target_resolution_map) {
+    PE(modify_conns);
+    // Check the new values and match first, so errors leave the table intact.
+    std::vector<float> delays;
+    delays.reserve(conns.size());
+    for (const auto& [tgt_gid, conn, weight, delay]: conns) {
+        if (!std::isfinite(weight)) throw std::domain_error("Connection weight must be finite.");
+        auto delay_ms = units::unit_of(delay, units::ms, "Delay");
+        if (!std::isfinite(delay_ms) || delay_ms < 0) throw std::domain_error("Connection delay must be finite and non-negative.");
+        delays.push_back(delay_ms);
+    }
+    const auto matched = match_connections(conns, dom_dec, source_resolution_map, target_resolution_map);
+
+    // Weights and delays are not part of the order of the table, so they can
+    // be set in place. Weights take effect at once; a changed delay may change
+    // the minimum delay, which needs the collective commit.
+    for (std::size_t i = 0; i < conns.size(); ++i) {
+        const auto [domain, ix] = matched[i];
+        connections_.set_weight(domain, ix, std::get<2>(conns[i]));
+        if (connections_.delays[ix] != delays[i]) {
+            connections_.delays[ix] = delays[i];
+            uncommitted_ = true;
+        }
+    }
+    PL(modify_conns);
 }
 
 void communicator::add_connections(const std::vector<std::tuple<cell_gid_type, cell_connection>>& conns,
@@ -564,6 +623,19 @@ void communicator::remove_connections(const std::vector<std::tuple<cell_gid_type
                                       const domain_decomposition_ptr dom_dec,
                                       const label_resolution_map& target_resolution_map) {
     remove_connections_impl(conns, dom_dec, nullptr, target_resolution_map);
+}
+
+void communicator::modify_connections(const std::vector<std::tuple<cell_gid_type, cell_connection, float, units::quantity>>& conns,
+                                      const domain_decomposition_ptr dom_dec,
+                                      const label_resolution_map& source_resolution_map,
+                                      const label_resolution_map& target_resolution_map) {
+    modify_connections_impl(conns, dom_dec, &source_resolution_map, target_resolution_map);
+}
+
+void communicator::modify_connections(const std::vector<std::tuple<cell_gid_type, raw_cell_connection, float, units::quantity>>& conns,
+                                      const domain_decomposition_ptr dom_dec,
+                                      const label_resolution_map& target_resolution_map) {
+    modify_connections_impl(conns, dom_dec, nullptr, target_resolution_map);
 }
 
 void communicator::commit_connections() {
