@@ -216,6 +216,7 @@ void communicator::update_connections(const recipe& rec,
         connections_by_src_domain[src_dom].push_back(conn);
         gids_domains[src_dom].push_back(conn.source);
         ++n_con;
+        min_delay_ = std::fmin(min_delay_, conn.delay);
     }
     PL(generated);
 
