@@ -47,7 +47,7 @@ public:
 
     /// The minimum delay of all connections in the global network.
     time_type min_delay() {
-        arb_assert(min_delay_ > 0.0);
+        if (min_delay_ <= 0.0) throw std::domain_error("min delay must be >= 0.");
         return min_delay_;
     }
 
