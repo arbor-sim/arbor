@@ -86,6 +86,8 @@ arguments on the command line. Of these, we would like to point out:
 For more information on GTest refer to the `documentation
 <https://google.github.io/googletest/>`_` and our existing tests.
 
+.. _python-tests:
+
 Python tests
 ------------
 
@@ -99,7 +101,7 @@ mechanism. For tests to be discovered, they must meet the following criteria:
 * The test case classes must begin with ``Test``.
 * The test functions inside the cases must begin with ``test_``.
 
-To run the tests locally, use ``python -m unittest`` from the ``python`` directory.
+To run the tests locally, follow the test command in :ref:`install-python`.
 
 Fixtures
 ^^^^^^^^

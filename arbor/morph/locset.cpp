@@ -16,8 +16,6 @@
 #include "util/rangeutil.hpp"
 #include "util/transform.hpp"
 #include "util/span.hpp"
-#include "util/strprintf.hpp"
-#include "util/unique.hpp"
 
 namespace arb {
 namespace ls {
@@ -70,10 +68,8 @@ locset location_list(mlocation_list ll) { return locset{location_list_{std::move
 
 mlocation_list thingify_(const location_list_& x, const mprovider& p) {
     auto n_branch = p.morphology().num_branches();
-    for (mlocation loc: x.ll) {
-        if (loc.branch>=n_branch) {
-            throw no_such_branch(loc.branch);
-        }
+    for (const auto& loc: x.ll) {
+        if (loc.branch>=n_branch) throw no_such_branch(loc.branch);
     }
     return x.ll;
 }
@@ -120,31 +116,30 @@ bool operator==(const proximal_translate_& lhs, const proximal_translate_& rhs) 
 }
 
 mlocation_list thingify_(const proximal_translate_& dt, const mprovider& p) {
-    const auto& m = p.morphology();
-    const auto& e = p.embedding();
-
-    std::vector<mlocation> L;
+    const auto& mrf = p.morphology();
+    const auto& emb = p.embedding();
 
     const auto start = thingify(dt.start, p);
     const auto distance = dt.distance;
 
+    mlocation_list L;
     for (auto loc: start) {
         auto distance_remaining = distance;
 
         while (loc.branch != mnpos) {
-            const auto branch = loc.branch;
-            const auto branch_length = e.branch_length(branch);
-            const auto dist_pos = loc.pos;
-            const auto prox_pos = dist_pos - distance_remaining / branch_length;
+            const auto branch        = loc.branch;
+            const auto branch_length = emb.branch_length(branch);
+            const auto dist_pos      = loc.pos;
+            const auto prox_pos      = dist_pos - distance_remaining / branch_length;
 
             if (prox_pos>=0) {
                 // The target is inside this branch.
-                L.push_back({branch, prox_pos});
+                L.emplace_back(branch, prox_pos);
                 break;
             }
-            if (auto parent = m.branch_parent(branch); parent==mnpos) {
+            if (auto parent = mrf.branch_parent(branch); parent==mnpos) {
                 // The root has been reached; return the start of the branch attached to root.
-                L.push_back({branch, 0.});
+                L.emplace_back(branch, 0.);
                 break;
             }
             else {
@@ -153,7 +148,6 @@ mlocation_list thingify_(const proximal_translate_& dt, const mprovider& p) {
             distance_remaining -= dist_pos*branch_length;
         }
     }
-
     return L;
 }
 
@@ -187,7 +181,7 @@ mlocation_list thingify_(const distal_translate_& dt, const mprovider& p) {
         double distance;
     };
 
-    for (auto c: start) {
+    for (const auto& c: start) {
         std::stack<branch_interval> branches_reached;
         bool first_branch = true;
 
@@ -205,28 +199,27 @@ mlocation_list thingify_(const distal_translate_& dt, const mprovider& p) {
             auto bi = branches_reached.top();
             branches_reached.pop();
 
-            auto branch = bi.bid;
-            auto rem_dist = bi.distance;
-
+            auto branch        = bi.bid;
+            auto rem_dist      = bi.distance;
             auto branch_length = e.branch_length(branch);
-            auto prox_pos = first_branch*c.pos;
-            auto dist_pos = rem_dist / branch_length + prox_pos;
+            auto prox_pos      = first_branch * c.pos;
+            auto dist_pos      = rem_dist / branch_length + prox_pos;
 
             if (dist_pos <= 1) {
                 // The location lies inside this branch.
-                L.push_back({branch, dist_pos});
+                L.emplace_back(branch, dist_pos);
             }
             else if (m.branch_children(branch).empty()) {
                 // The location is more proximal than this branch, but this
                 // branch is terminal add the terminal location.
-                L.push_back({branch, 1});
+                L.emplace_back(branch, 1);
             }
             else {
                 // The location is more distal than this branch: add child
                 // branches to continue the search.
                 rem_dist = rem_dist - (1 - prox_pos)*branch_length;
                 for (auto child: m.branch_children(branch)) {
-                    branches_reached.push({child, rem_dist});
+                    branches_reached.emplace(child, rem_dist);
                 }
             }
             first_branch = false;
@@ -268,12 +261,10 @@ ARB_ARBOR_API locset on_branches(double pos) { return locset{on_branches_{pos}};
 mlocation_list thingify_(const on_branches_& ob, const mprovider& p) {
     msize_t n_branch = p.morphology().num_branches();
 
-    mlocation_list locs;
-    locs.reserve(n_branch);
-    for (msize_t b = 0; b < n_branch; ++b) {
-        locs.push_back({b, ob.pos});
-    }
-    return locs;
+    mlocation_list L;
+    L.reserve(n_branch);
+    for (auto b: util::make_span(n_branch)) L.emplace_back(b, ob.pos);
+    return L;
 }
 
 std::ostream& operator<<(std::ostream& o, const on_branches_& x) { return o << "(on_branches " << x.pos << ")"; }
@@ -304,9 +295,7 @@ ARB_ARBOR_API locset most_distal(region reg) { return locset(most_distal_{std::m
 mlocation_list thingify_(const most_distal_& n, const mprovider& p) {
     // Make a list of the distal ends of each cable segment.
     mlocation_list L;
-    for (auto& c: thingify(n.reg, p)) {
-        L.push_back({c.branch, c.dist_pos});
-    }
+    for (const auto& c: thingify(n.reg, p)) L.emplace_back(c.branch, c.dist_pos);
     return maxset(p.morphology(), L);
 }
 
@@ -323,10 +312,7 @@ ARB_ARBOR_API locset most_proximal(region reg) { return locset(most_proximal_{st
 mlocation_list thingify_(const most_proximal_& n, const mprovider& p) {
     // Make a list of the proximal ends of each cable segment.
     mlocation_list L;
-    for (auto& c: thingify(n.reg, p)) {
-        L.push_back({c.branch, c.prox_pos});
-    }
-
+    for (const auto& c: thingify(n.reg, p)) L.emplace_back(c.branch, c.prox_pos);
     return minset(p.morphology(), L);
 }
 
@@ -416,34 +402,32 @@ bool operator==(const on_components_& lhs, const on_components_& rhs) {
 }
 
 mlocation_list thingify_(const on_components_& n, const mprovider& p) {
-    if (n.relpos<0 || n.relpos>1) return {};
+    if (n.relpos < 0 || n.relpos > 1) return {};
 
-    std::vector<mextent> comps = components(p.morphology(), thingify(n.reg, p));
-    std::vector<mlocation> L;
-
+    auto comps = components(p.morphology(), thingify(n.reg, p));
+    mlocation_list L;
     for (const mextent& comp: comps) {
         arb_assert(!comp.empty());
-        arb_assert(thingify_(most_proximal_{region{comp}}, p).size()==1u);
+        arb_assert(thingify_(most_proximal_{region{comp}}, p).size() == 1u);
 
-        mlocation prox = prox_loc(comp.front());
+        mlocation prox   = prox_loc(comp.front());
         auto d_from_prox = [&](mlocation x) { return p.embedding().integrate_length(prox, x); };
 
-        if (n.relpos==0) {
+        if (n.relpos == 0) {
             L.push_back(prox);
         }
-        else if (n.relpos==1) {
+        else if (n.relpos == 1) {
             double diameter = 0;
             mlocation_list most_distal;
 
-            for (mcable c: comp) {
+            for (const auto& c: comp) {
                 mlocation x = dist_loc(c);
-                double d = d_from_prox(x);
+                double d    = d_from_prox(x);
 
-                if (d>diameter) {
+                if (d > diameter) {
                     most_distal = {x};
-                    diameter = d;
-                }
-                else if (d==diameter) {
+                    diameter    = d;
+                } else if (d == diameter) {
                     most_distal.push_back(x);
                 }
             }
@@ -452,16 +436,14 @@ mlocation_list thingify_(const on_components_& n, const mprovider& p) {
         }
         else {
             double diameter = util::max_value(util::transform_view(comp,
-                [&](auto c) { return d_from_prox(dist_loc(c)); }));
-
-            double d = n.relpos*diameter;
-            for (mcable c: comp) {
+                                                                   [&](auto c) { return d_from_prox(dist_loc(c)); }));
+            double d = n.relpos * diameter;
+            for (const mcable& c: comp) {
                 double d0 = d_from_prox(prox_loc(c));
                 double d1 = d_from_prox(dist_loc(c));
-
-                if (d0<=d && d<=d1) {
-                    double s = d0==d1? 0: (d-d0)/(d1-d0);
-                    s = std::min(1.0, std::fma(s, c.dist_pos-c.prox_pos, c.prox_pos));
+                if (d0 <= d && d <= d1) {
+                    double s = d0 == d1 ? 0 : (d - d0) / (d1 - d0);
+                    s        = std::min(1.0, std::fma(s, c.dist_pos - c.prox_pos, c.prox_pos));
                     L.push_back(mlocation{c.branch, s});
                 }
             }
@@ -495,45 +477,42 @@ ARB_ARBOR_API locset uniform(arb::region reg, unsigned left, unsigned right, uin
 }
 
 mlocation_list thingify_(const uniform_& u, const mprovider& p) {
-    mlocation_list L;
-    auto morpho = p.morphology();
-    auto embed = p.embedding();
-
+    const auto& embed  = p.embedding();
     // Thingify the region and store relevant data
-    mextent reg_extent = thingify(u.reg, p);
-    const mcable_list& reg_cables = reg_extent.cables();
+    const auto& reg_extent = thingify(u.reg, p);
+    const auto& reg_cables = reg_extent.cables();
 
     // Only proceed if the region is non-empty.
     if (reg_cables.empty()) return {};
 
     std::vector<double> lengths_bounds;
     auto lengths_part = util::make_partition(lengths_bounds,
-                                       util::transform_view(reg_cables, [&embed](const auto& c) {
-                                           return embed.integrate_length(c);
-                                       }));
+                                             util::transform_view(reg_cables,
+                                                                  [&embed](const auto& c) {
+                                                                      return embed.integrate_length(c);
+                                                                  }));
 
     auto region_length = lengths_part.bounds().second;
 
     // Generate uniform random positions along the extent of the full region
     auto random_pos = util::uniform(u.seed, u.left, u.right);
-    std::transform(random_pos.begin(), random_pos.end(), random_pos.begin(),
-            [&region_length](auto& c){return c*region_length;});
+    std::transform(random_pos.begin(),
+                   random_pos.end(),
+                   random_pos.begin(),
+                   [&region_length](auto& c) { return c * region_length; });
     util::sort(random_pos);
 
     // Match random_extents to cables and find position on the associated branch
     unsigned cable_idx = 0;
-    auto range = lengths_part[cable_idx];
-
+    auto range         = lengths_part[cable_idx];
+    mlocation_list L;
     for (auto e: random_pos) {
-        while (e > range.second) {
-            range = lengths_part[++cable_idx];
-        }
-        auto cable = reg_cables[cable_idx];
-        auto pos_on_cable = (e - range.first)/(range.second - range.first);
+        while (e > range.second) range = lengths_part[++cable_idx];
+        auto cable         = reg_cables[cable_idx];
+        auto pos_on_cable  = (e - range.first) / (range.second - range.first);
         auto pos_on_branch = math::lerp(cable.prox_pos, cable.dist_pos, pos_on_cable);
-        L.push_back({cable.branch, pos_on_branch});
+        L.emplace_back(cable.branch, pos_on_branch);
     }
-
     return L;
 }
 
@@ -584,6 +563,20 @@ mlocation_list thingify_(const lsup_& P, const mprovider& p) { return support(th
 std::ostream& operator<<(std::ostream& o, const lsup_& x) { return o << "(support " << x.arg << ")"; }
 bool operator==(const lsup_& lhs, const lsup_& rhs) { return lhs.arg == rhs.arg; }
 
+    // unique subset (proximal-biased) of point set.
+struct lunique_: locset_tag {
+    locset arg;
+    lunique_(locset arg): arg(std::move(arg)) {}
+};
+
+ARB_ARBOR_API locset unique(locset arg) { return locset{lunique_{std::move(arg)}}; }
+mlocation_list thingify_(const lunique_& P, const mprovider& p) {
+    auto res = thingify(P.arg, p);
+    for (auto& loc: res) loc = canonical(p.morphology(), loc);     
+    return support(res);
+};
+std::ostream& operator<<(std::ostream& o, const lunique_& x) { return o << "(unique " << x.arg << ")"; }
+bool operator==(const lunique_& lhs, const lunique_& rhs) { return lhs.arg == rhs.arg; }
 
 // Restrict a locset on to a region: returns all locations in the locset that
 // are also in the region.
@@ -600,14 +593,13 @@ bool operator==(const lrestrict_& lhs, const lrestrict_& rhs) {
 mlocation_list thingify_(const lrestrict_& P, const mprovider& p) {
     mlocation_list L;
     auto cables = thingify(P.reg, p).cables();
-    auto ends = util::transform_view(cables, [](const auto& c){return mlocation{c.branch, c.dist_pos};});
-    for (auto l: thingify(P.ls, p)) {
-        auto it = std::lower_bound(ends.begin(), ends.end(), l);
-        if (it==ends.end()) continue;
-        const auto& c = cables[std::distance(ends.begin(), it)];
-        if (c.branch==l.branch && c.prox_pos<=l.pos) {
-            L.push_back(l);
-        }
+    auto ends   = util::transform_view(cables,
+                                       [](const auto& c) { return mlocation{c.branch, c.dist_pos}; });
+    for (const auto& loc: thingify(P.ls, p)) {
+        auto it = std::lower_bound(ends.begin(), ends.end(), loc);
+        if (it == ends.end()) continue;
+        const auto& cable = cables[std::distance(ends.begin(), it)];
+        if (cable.branch == loc.branch && cable.prox_pos <= loc.pos) L.push_back(loc);
     }
     return L;
 }

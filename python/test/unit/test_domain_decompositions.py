@@ -51,6 +51,22 @@ class hetero_recipe(arb.recipe):
 
 
 class TestDomain_Decompositions(unittest.TestCase):
+    def test_local_gids_preserves_group_order(self):
+        context = arb.context(threads=1, gpu_id=None)
+        groups = [
+            arb.group_description(arb.cell_kind.cable, [2, 0], arb.backend.multicore),
+            arb.group_description(arb.cell_kind.cable, [3, 1], arb.backend.multicore),
+        ]
+        decomp = arb.partition_by_group(homo_recipe(4), context, groups)
+
+        self.assertEqual(decomp.local_gids(), [2, 0, 3, 1])
+
+    def test_local_gids_empty_domain(self):
+        context = arb.context(threads=1, gpu_id=None)
+        decomp = arb.partition_by_group(homo_recipe(0), context, [])
+
+        self.assertEqual(decomp.local_gids(), [])
+
     # 1 cpu core, no gpus; assumes all cells will be put into cell groups of size 1
     def test_domain_decomposition_homogenous_CPU(self):
         n_cells = 10
