@@ -492,10 +492,11 @@ inline const spike_event* enqueue_sort(spike_event* begin, spike_event* end, spi
 
     // Sort each bucket on the full key. Equal times cannot straddle a bucket
     // boundary, so the time order across buckets is already fixed.
+    auto beg = size_t(0);
     for (std::size_t ix = 0; ix < n_bucket; ++ix) {
-        auto beg = counts[ix];
-        auto end = counts[ix+1];
+        auto end = counts[ix];
         sort_bucket(scratch + beg, scratch + end);
+        beg = end;
     }
 
     return scratch;
