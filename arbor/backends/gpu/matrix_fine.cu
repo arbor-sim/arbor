@@ -154,7 +154,6 @@ void solve_matrix_fine(T* __restrict__ const rhs,
             }
             // Update d and rhs at the parent node of this branch.
             // A parent may have more than one contributing to it, so we use
-            // atomic updates to avoid races conditions.
             {
                 const unsigned parent_index = next_lvl_meta.matrix_data_index;
                 const unsigned p = parent_index + lvl_parents[tid];
