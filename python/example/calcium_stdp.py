@@ -99,8 +99,9 @@ class stdp_recipe(A.recipe):
         # Stimulus and sample times
         t0_post = max(-d.value, 0) * U.ms
         t0_pre = max(d.value, 0) * U.ms
-        sched_post = A.regular_schedule(t0_post, T, tfinal)
-        sched_pre = A.regular_schedule(t0_pre, T, tfinal)
+        # regular_schedule only yields multiples of T, so list the shifted trains
+        sched_post = A.explicit_schedule([t0_post + k * T for k in range(num_spikes)])
+        sched_pre = A.explicit_schedule([t0_pre + k * T for k in range(num_spikes)])
 
         # Create strong enough driving stimulus
         generators = [A.event_generator("driving_synapse", 1.0, sched_post)]

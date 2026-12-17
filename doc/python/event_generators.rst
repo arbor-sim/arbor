@@ -65,7 +65,7 @@ with a given target and weight.
 
     .. function:: regular_schedule(tstart, dt, tstop)
 
-        Construct a regular schedule as list of times from :attr:`tstart` to :attr:`tstop` in :attr:`dt` time steps.
+        Construct a regular schedule of the multiples of :attr:`dt` that lie in [:attr:`tstart`, :attr:`tstop`).
 
         By default returns a schedule with :attr:`tstart` = :attr:`tstop` = ``None`` and :attr:`dt` = 0 ms.
 
