@@ -53,6 +53,7 @@
 #include <type_traits>
 #include <vector>
 
+#include <arbor/export.hpp>
 #include <arbor/assert_macro.hpp>
 #include <arbor/spike_event.hpp>
 
@@ -237,9 +238,10 @@ inline void sort_bucket(spike_event* begin, spike_event* end) {
 // place) or `scratch`. The caller may therefore skip copying the result back
 // when it is going to be consumed straight away; on a large queue the write
 // back and the reread that follows are a full extra pass over the events.
-inline const spike_event* enqueue_sort(spike_event* begin, spike_event* end, spike_event* scratch,
-                                       std::vector<std::uint32_t>& counts,
-                                       std::vector<std::uint16_t>& buckets) {
+inline const spike_event* ARB_ARBOR_API
+enqueue_sort(spike_event* begin, spike_event* end, spike_event* scratch,
+             std::vector<std::uint32_t>& counts,
+             std::vector<std::uint16_t>& buckets) {
     using namespace enqueue_sort_detail;
 
     const std::size_t n_spike = std::size_t(end - begin);
@@ -335,9 +337,10 @@ inline const spike_event* enqueue_sort(spike_event* begin, spike_event* end, spi
 }
 
 // Sort [begin, end) in place; see above for the meaning of `scratch`/`counts`.
-inline void enqueue_sort_inplace(spike_event* begin, spike_event* end, spike_event* scratch,
-                                 std::vector<std::uint32_t>& counts,
-                                 std::vector<std::uint16_t>& buckets) {
+inline void ARB_ARBOR_API
+enqueue_sort_inplace(spike_event* begin, spike_event* end, spike_event* scratch,
+                     std::vector<std::uint32_t>& counts,
+                     std::vector<std::uint16_t>& buckets) {
     if (auto* sorted = enqueue_sort(begin, end, scratch, counts, buckets); sorted != begin) {
         std::memcpy(begin, sorted, std::size_t(end - begin)*sizeof(spike_event));
     }
