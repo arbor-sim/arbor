@@ -68,12 +68,13 @@ void reset_index(const domain_decomposition_ptr dom_dec,
                                                      }));
 }
 
-void make_remote_connections(const std::vector<cell_gid_type>& gids,
+time_type make_remote_connections(const std::vector<cell_gid_type>& gids,
                              const recipe& rec,
                              const domain_decomposition_ptr dom_dec,
                              resolver& target_resolver,
                              resolver& source_resolver,
                              connections_list& out) {
+    time_type res = std::numeric_limits<time_type>::max();
     PE(connections);
     std::vector<connection> ext_connections;
     std::size_t n_ext = 0;
@@ -87,6 +88,7 @@ void make_remote_connections(const std::vector<cell_gid_type>& gids,
             if(is_external(src_gid)) throw arb::source_gid_exceeds_limit(tgt_gid, src_gid);
             auto tgt_lid = target_resolver.resolve(tgt_gid, conn.target);
             ext_connections.push_back({src, tgt_lid, conn.weight, conn.delay, iod});
+            res = std::fmin(res, conn.delay);
             ++n_ext;
         }
     }
@@ -101,6 +103,7 @@ void make_remote_connections(const std::vector<cell_gid_type>& gids,
     out.reserve(n_ext);
     out.make(ext_connections);
     PL(destructure);
+    return res;
 }
 
 void communicator::update_connections(const recipe& rec,
@@ -126,7 +129,7 @@ void communicator::update_connections(const recipe& rec,
 
     // Construct connection from external
     PE(remote);
-    make_remote_connections(gids, rec, dom_dec, target_resolver, source_resolver, ext_connections_);
+    min_delay_ = make_remote_connections(gids, rec, dom_dec, target_resolver, source_resolver, ext_connections_);
     PL(remote);
 
     // Construct connections from recipe callback
@@ -150,31 +153,32 @@ void communicator::update_connections(const recipe& rec,
     auto push_connection = [&] (const auto& conn, cell_gid_type tgt_gid, cell_size_type tgt_iod) {
         auto src_gid = conn.source.gid;
         if(src_gid >= num_total_cells_) throw arb::bad_connection_source_gid(tgt_gid, src_gid, num_total_cells_);
-            // strip off qualifiers and match on type to find the actual lid of source
-            auto src_lid = cell_lid_type(-1);
-            using C = std::decay_t<decltype(conn)>;
-            if constexpr (std::is_same_v<cell_connection, C>) {
-                src_lid = source_resolver.resolve(conn.source);
-            }
-            else if constexpr (std::is_same_v<raw_cell_connection, C>) {
-                src_lid = conn.source.index;
-            }
-            else {
-                ARB_UNREACHABLE;
-            }
-            // targets always get resolution
-            auto tgt_lid = target_resolver.resolve(tgt_gid, conn.target);
-            // NOTE old compilers stumble over emplace_back here
-            auto src_dom = dom_dec->gid_domain(src_gid);
-            connections_by_src_domain[src_dom].emplace_back(
-                connection{
+        // strip off qualifiers and match on type to find the actual lid of source
+        auto src_lid = cell_lid_type(-1);
+        using C = std::decay_t<decltype(conn)>;
+        if constexpr (std::is_same_v<cell_connection, C>) {
+            src_lid = source_resolver.resolve(conn.source);
+        }
+        else if constexpr (std::is_same_v<raw_cell_connection, C>) {
+            src_lid = conn.source.index;
+        }
+        else {
+            ARB_UNREACHABLE;
+        }
+        min_delay_ = std::fmin(min_delay_, conn.delay);
+        // targets always get resolution
+        auto tgt_lid = target_resolver.resolve(tgt_gid, conn.target);
+        // NOTE old compilers stumble over emplace_back here
+        auto src_dom = dom_dec->gid_domain(src_gid);
+        connections_by_src_domain[src_dom]
+            .emplace_back(connection{
                 .source={.gid=src_gid, .index=src_lid},
                 .target=tgt_lid,
                 .weight=conn.weight,
                 .delay=conn.delay,
                 .index_on_domain=tgt_iod
             });
-            gids_domains[src_dom].push_back(cell_member_type{src_gid, src_lid});
+        gids_domains[src_dom].push_back(cell_member_type{src_gid, src_lid});
     };
 
     PE(local);
@@ -212,6 +216,7 @@ void communicator::update_connections(const recipe& rec,
         connections_by_src_domain[src_dom].push_back(conn);
         gids_domains[src_dom].push_back(conn.source);
         ++n_con;
+        min_delay_ = std::fmin(min_delay_, conn.delay);
     }
     PL(generated);
 
@@ -261,24 +266,16 @@ void communicator::update_connections(const recipe& rec,
     connections_.reserve(n_con);
     connections_.make(connections_by_src_domain);
     PL(destructure);
+    PE(mpi_min_delay);
+    min_delay_ = ctx_->distributed->min(min_delay_);
+    PL(mpi_min_delay);
     PL(update_conns);
+
 }
 
 std::pair<cell_size_type, cell_size_type> communicator::group_queue_range(cell_size_type i) {
     arb_assert(i<num_local_groups_);
     return index_part_[i];
-}
-
-time_type communicator::min_delay() {
-    time_type res = std::numeric_limits<time_type>::max();
-    res = std::accumulate(connections_.delays.begin(), connections_.delays.end(),
-                          res,
-                          [](auto&& acc, time_type del) { return std::min(acc, del); });
-    res = std::accumulate(ext_connections_.delays.begin(), ext_connections_.delays.end(),
-                          res,
-                          [](auto&& acc, time_type del) { return std::min(acc, del); });
-    res = ctx_->distributed->min(res);
-    return res;
 }
 
 communicator::spikes

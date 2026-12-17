@@ -46,7 +46,10 @@ public:
     std::pair<cell_size_type, cell_size_type> group_queue_range(cell_size_type i);
 
     /// The minimum delay of all connections in the global network.
-    time_type min_delay();
+    time_type min_delay() {
+        if (min_delay_ <= 0.0) throw std::domain_error("min delay must be >= 0.");
+        return min_delay_;
+    }
 
     /// Perform exchange of spikes.
     ///
@@ -90,7 +93,8 @@ public:
 
     const connections_list& connections() const;
 
-private:
+ private:
+    time_type min_delay_ = -1.0;
     cell_size_type num_total_cells_ = 0;
     cell_size_type num_local_cells_ = 0;
     cell_size_type num_local_groups_ = 0;
