@@ -53,7 +53,7 @@
 #include <type_traits>
 #include <vector>
 
-#include "arbor/assert_macro.hpp"
+#include <arbor/assert_macro.hpp>
 #include <arbor/spike_event.hpp>
 
 namespace arb {
