@@ -170,6 +170,7 @@ if(ARB_WITH_GPU)
         test_event_stream_gpu.cpp
         test_intrin.cu
         test_gpu_stack.cu
+        test_matrix_fine.cpp
         test_reduce_by_key.cu
         test_cable_cell_group_gpu.cpp
         test_spikes_gpu.cpp
