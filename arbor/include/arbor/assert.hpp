@@ -1,7 +1,7 @@
 #pragma once
 
 #include <arbor/export.hpp>
-#include <arbor/assert.hpp>
+#include <arbor/assert_macro.hpp>
 
 namespace arb {
 
