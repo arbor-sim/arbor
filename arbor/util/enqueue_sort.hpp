@@ -54,7 +54,7 @@
 #include <vector>
 
 #include <arbor/export.hpp>
-#include <arbor/assert_macro.hpp>
+#include <arbor/assert.hpp>
 #include <arbor/spike_event.hpp>
 
 namespace arb {
