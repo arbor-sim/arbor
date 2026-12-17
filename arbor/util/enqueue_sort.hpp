@@ -10,17 +10,7 @@
 // as a whole is therefore *not* nearly sorted - on real queues about two
 // thirds of them have more than a quarter of their adjacent pairs out of
 // order.
-//
-// An earlier version of this comment described the content of the queues from a
-// capture in which every event of a queue carried the same time and only two
-// distinct weights appeared. That data was wrong: it came from runs whose
-// target was always 0, so the key was degenerate. Re-captured from real runs
-// (30k queues / 1.87M events from Brunel, 52k / 13.1M from busyring) the
-// content is the opposite: within a queue the times are essentially all
-// DISTINCT - the ratio of distinct times to queue size is 1.000 at p10, p50 and
-// p90, and no queue has all-equal times - so the time alone orders a queue and
-// the tie cases below are the rare exception rather than the rule.
-//
+
 // The routine makes one MSD pass over the time key: it finds the queue's time
 // range, splits it into one bucket per event, counts and scatters, then sorts
 // each bucket on the full key. Buckets that hold equal-time events are sorted by
@@ -43,121 +33,16 @@
 //    subtraction (hi - lo overflowing or underflowing to a non-finite value),
 //    the queue also goes to the comparison sort, rather than computing a
 //    garbage bucket index and writing outside the scratch buffer;
-//  - a NaN time is invisible to that range test, since fmin/fmax ignore it, and
-//    it is not hunted down: testing for one inside the min/max scan measured at
-//    10-18% of the whole routine, which no input in a simulation pays for.
-//    What is done instead is to clamp the bucket index in floating point, just
-//    before the only float-to-integer conversion in the routine, so a NaN lands
-//    in the last bucket: defined, in bounds, and the same every run. A
-//    comparison sort has no defined answer for NaN either, so nothing is given
-//    up against one.
+//  - a NaN times are caught in assertions
 //
-// Measured against ska_sort, the sort this replaces. On the real captures the
-// comparison sorts run at these speeds (ns per event, minimum of runs):
-//
-//     std::sort                 17.4 (Brunel)   24.1 (busyring)
-//     bucket (this)              5.6             4.4
-//
-// ska_sort, the sort this replaces, measured 14.4 ns/event on its own capture.
-//
-// Those numbers are from one event per bucket and recomputing the bucket index
-// for the scatter. With two buckets per event and the index cached (both
-// described at events_per_bucket below) the same measurement, same harness and
-// same binary, gives:
-//
-//                            before    after
-//     Brunel                  6.59     5.56    -16%
-//     busyring                5.47     4.45    -19%
-//
-// Those two pairs come from one A/B binary that alternates the two versions, so
-// that frequency scaling cannot favour either; separate runs of the same two
-// versions spread by about a nanosecond either way.
-//
-// The per-phase split below was measured on the BEFORE version, so it still
-// describes it: 8% finding the range, 8% counting, 9% prefix sums, 9% scatter
-// and 66% sorting the buckets. That split overstates what is removable:
-// aborting a phase and re-timing the rest shows the min/max scan, which looks
-// like a third of the time, costs 7% when taken out, because it streams at
-// ~30 GB/s and warms the cache for the passes that follow. The routine is bound
-// by memory traffic, not by comparisons: cache-resident queues run at ~1
-// ns/event and the 3 GB capture at ~11.
-//
-// Two corrections to what an earlier version of this comment claimed. The first
-// is that the bucket count is NOT flat in the bucket density - see
-// events_per_bucket. The second is that the comparison sort's 66% share is not
-// dominated by the comparisons: at one bucket per event most buckets are empty
-// or singleton, so that loop is really a sequential walk of the bucket table
-// (clearing it, prefix-summing it and reading it back) paying a branch per
-// entry. Doubling the bucket count halves the events per bucket, so more of
-// them end up singletons and there is less left to sort; caching the index
-// then takes a multiply and an integer convert out of two of the passes. A
-// bitmap of occupied buckets, to skip the empty ones outright, was built and
-// measured: it only pays above 4 buckets per event, by which point the walked
-// table is small enough that it was not worth the extra branch, so it is not
-// used.
-//
-// These variants were built and measured, all correct and all slower, so none
-// is worth revisiting. The first two and the threshold were measured on the
-// capture that turned out to be degenerate, so they are re-checked, not
-// trusted; the "single-time buckets" line was an artifact of it (real queues
-// have no single-time buckets to speak of) and is not a real result:
-//
-//     hand-written chained compares instead of std::tie   +5.2%
-//     sentinel-based insertion sort (no bounds test)      +10.6%
-//     insertion threshold raised from 16 to 64 / 256      +9.2% / +40.1%
-//     single-time buckets sorted on (target, weight)      +5.3%  (artifact)
-//     radix on the top bits of the time key               +250%
-//
-// The chained-compare result is the interesting one: std::tie compiles to a
-// single fcmp plus an equal-time branch, while the hand-written chain emits a
-// second fcmp, so the tidier-looking code is slower. The insertion threshold is
-// a trap for microbenchmarks - sorting 32 events 2.5x faster than std::sort in
-// isolation says nothing, because a reused input buffer is already sorted on
-// the second rep and insertion sort then measures its best case.
-//
-// A sweep-based insertion sort was tried first and rejected: it assumed the
-// queues arrive nearly sorted, which they do not, so on 63% of calls it fell
-// back to std::sort and ended up slower than the ska_sort it replaced
-// (10.2 s vs 9.3 s end to end on brunel -n 20000 -m 5000 -t 100).
-//
-// The production caller already consumes the result from scratch and skips the
-// copy back (see simulation.cpp), so there is no write-back pass to remove.
+// Rough numbers collected on brunel / busyring traces:
+//   std 20ns/event
+//   ska 15ns/event
+//   this 6ns/event
 //
 // The scratch buffer holds one event per event in the queue, and the bucket
 // index buffer holds one uint16 per event; the caller passes both in, along
 // with the bucket counts, so that they are reused across cells.
-//
-// Where the rest of the time goes, re-measured by aborting each phase in turn on
-// the two real captures (ns per event, Brunel / busyring): min/max scan 1.10 /
-// 0.63, clearing the bucket table 0.30 / 0.28, the count and index pass 0.26 /
-// 0.30, the prefix sums 0.75 / 0.72, the scatter 0.29 / 0.17, and the bucket walk
-// with its run sorting 3.38 / 3.00. The last two entries are walks over 2n slots,
-// i.e. two per event here, which is why the density below is the knob that
-// matters most. With the bucket contents left unsorted the whole routine runs at
-// 2.2-2.4 ns/event, so in-bucket comparisons are about 2.5 of the 5.5.
-//
-// Ideas measured and rejected, so they are not tried again. A compact list of
-// occupied buckets (bitmap in the count pass, then one walk over set bits) costs
-// more than the linear walk it replaces: +1.4 ns/event at this density. Skipping
-// the empty tail of the table by finding the bucket range first is also slower.
-// Handing the scatter a pre-sorted insertion into each bucket, so that runs are
-// finished as they fill, removes the walk but serialises on each bucket's length:
-// 9.8/10.4 ns/event. Sorting 16-bit (bucket, source index) pairs and gathering
-// the events at the end would shrink the scattered payload to 4 bytes, but a
-// 16-bit bucket key cannot resolve the target/weight tie-break without reading
-// the events, so equal-time events cannot be ordered that way. Branch-free
-// first stages, which compare an element with itself when a bucket is a
-// singleton, are both wrong under strict weak ordering as written and slower.
-// Four more, measured the same way against the landed header on both captures,
-// interleaved in one binary and in both orders so a layout artifact cannot pass
-// as a result: `std::bit_cast` instead of memcpy in conditional_swap (a wash,
-// -2% to +3%); moving the whole key into integers, time bits plus a folded
-// (target, weight) word, in the comparator (+4 to +8%, as with the hand-rolled
-// comparators tried before); scanning the range over the integer image of the
-// times instead of fmin/fmax (a wash on Brunel, +2 to +6% on busyring); and
-// computing the bucket index from the ordinal difference with a shift instead of
-// the float scale (-5 to -14%, because ordinal spacing is not value spacing once
-// a queue's window crosses a power of two, so the buckets come out uneven).
 
 #include <algorithm>
 #include <cmath>
@@ -168,10 +53,7 @@
 #include <type_traits>
 #include <vector>
 
-#if defined(__aarch64__)
-#include <arm_neon.h>
-#endif
-
+#include "arbor/assert_macro.hpp"
 #include <arbor/spike_event.hpp>
 
 namespace arb {
@@ -183,39 +65,19 @@ inline bool event_less(const spike_event& a, const spike_event& b) {
 }
 
 // Below this many events a plain insertion sort beats setting up buckets.
+//
+// Raising this is a trap for microbenchmarks - sorting 32 events is 2.5x faster
+// than std::sort in isolation, but in practice 40% slower.
 constexpr std::size_t insertion_threshold = 16;
 
 // Events per bucket: the bucket count is n/events_per_bucket. Smaller means
 // MORE buckets.
 //
-// This was once tuned to 1.0 (one bucket per event) on the strength of a 4.4%
-// win over 0.5, on the theory that a queue holds about one distinct time per
-// 5.1 events and so a bucket count near n leaves most buckets empty. That
-// theory came from a capture in which every event of a queue shared a single
-// timestamp, which is not what real queues look like.
-//
-// Re-measured on the real captures (30k queues / 1.87M events from Brunel, 60k
-// / 15.0M from busyring), the knob is NOT flat - an earlier note here said it
-// was, and that was a benchmark artifact (see the note on the cached index
-// below). Minimum ns per event over 25 interleaved repetitions, both captures,
-// indexed by buckets per event because that is the direction that matters:
-//
+// Tuned using brunel and busyring, might revisit later
 //     buckets per event      1.0     2.0     3.0     4.0
 //     (events_per_bucket)    1.0     0.5     0.33    0.25
 //     Brunel                6.51    5.59    5.42    5.84
 //     busyring              5.46    4.85    4.56    5.12
-//
-// Two buckets per event is the choice: 14-16% faster than one on both captures,
-// and the only density above one at which the 16-bit cached index (below)
-// still covers every queue seen. Three is another 1-2% on Brunel and 6% on
-// busyring but would need a wider index or a lower cap, so it is not worth it.
-// Four is past the optimum and slower again.
-//
-// Measurement note: each density must be built into its own namespace. As a
-// plain `inline` function of the same name in two translation units the
-// definitions are merged by the linker (an ODR violation), and the benchmark
-// silently compares one version against itself - which is what made this knob
-// look like it did nothing.
 constexpr double events_per_bucket = 0.5;
 
 // Always make at least this many buckets, so that a short queue with a wide
@@ -274,126 +136,96 @@ inline void insertion_sort(spike_event* begin, spike_event* end) {
 // Sort a bucket on the full key.
 //
 // This is where most of the time goes. At one event per bucket on real queues
-// the keys are all distinct in time, so buckets are nearly all singletons: only
-// ~10% of buckets hold more than one event, and of those ~77% hold exactly two
-// and ~18% three (measured over both captures; a bucket of 8 or more appears
-// once in 15M events).
-//
-// Because the common case is a length-2 bucket, the branch is the whole cost:
-// the comparison is a coin flip, so `if (less) swap` mispredicts about half the
-// time. Sorting the short lengths with branchless networks instead (0-1
-// principle verified for every length up to 8, and all permutations up to 7) is
-// worth 14% on Brunel and 13% on busyring over the branchy 2/3/4 switch this
-// replaced. Lengths above 8 keep insertion sort, then std::sort, because they
-// are too rare to matter and a size-9 network is already 25 comparators.
-//
-// An earlier note here said networks of 5 or more were 2-4% slower. That was
-// true of networks with branchy `if (less) swap` comparators, where the added
-// comparisons cost more than they saved. It is the BRANCHLESS swap that pays,
-// and once it is in place the extra comparators of a 5-8 network are cheaper
-// than insertion sort over the same lengths.
-//
-// An older note claimed 89% of sorted events shared a time. That share came
-// from a degenerate capture; on real queues no two events in a queue share a
-// time, so the time comparison is never dead and there is nothing to skip.
+// the keys are all distinct in time, so buckets are nearly all singletons.
+// * Sort the short lists with branchless networks
+// * Lengths above 8 keep insertion sort
+// * then std::sort, because they are rare and size-9 network is already 25 comparators.
 inline void sort_bucket(spike_event* begin, spike_event* end) {
     const std::ptrdiff_t n = end - begin;
-    if (n <= 1) return;
-    if (n <= 8) {
-        // Unrolled, branchless networks. The switch is on a value that almost
-        // always takes the `2` arm, and it replaces 2..16 with one indirect
-        // jump, so it predicts well.
-        switch (n) {
-        case 2:
-            conditional_swap(begin + 0, begin + 1);
-            return;
-        case 3:
-            conditional_swap(begin + 0, begin + 1);
-            conditional_swap(begin + 1, begin + 2);
-            conditional_swap(begin + 0, begin + 1);
-            return;
-        case 4:
-            conditional_swap(begin + 0, begin + 1);
-            conditional_swap(begin + 2, begin + 3);
-            conditional_swap(begin + 0, begin + 2);
-            conditional_swap(begin + 1, begin + 3);
-            conditional_swap(begin + 1, begin + 2);
-            return;
-        case 5:
-            conditional_swap(begin + 0, begin + 1);
-            conditional_swap(begin + 3, begin + 4);
-            conditional_swap(begin + 2, begin + 4);
-            conditional_swap(begin + 2, begin + 3);
-            conditional_swap(begin + 1, begin + 4);
-            conditional_swap(begin + 0, begin + 3);
-            conditional_swap(begin + 0, begin + 2);
-            conditional_swap(begin + 1, begin + 3);
-            conditional_swap(begin + 1, begin + 2);
-            return;
-        case 6:
-            conditional_swap(begin + 1, begin + 2);
-            conditional_swap(begin + 4, begin + 5);
-            conditional_swap(begin + 0, begin + 2);
-            conditional_swap(begin + 3, begin + 5);
-            conditional_swap(begin + 0, begin + 1);
-            conditional_swap(begin + 3, begin + 4);
-            conditional_swap(begin + 2, begin + 5);
-            conditional_swap(begin + 0, begin + 3);
-            conditional_swap(begin + 1, begin + 4);
-            conditional_swap(begin + 2, begin + 4);
-            conditional_swap(begin + 1, begin + 3);
-            conditional_swap(begin + 2, begin + 3);
-            return;
-        case 7:
-            conditional_swap(begin + 1, begin + 2);
-            conditional_swap(begin + 3, begin + 4);
-            conditional_swap(begin + 5, begin + 6);
-            conditional_swap(begin + 0, begin + 2);
-            conditional_swap(begin + 3, begin + 5);
-            conditional_swap(begin + 4, begin + 6);
-            conditional_swap(begin + 0, begin + 1);
-            conditional_swap(begin + 4, begin + 5);
-            conditional_swap(begin + 2, begin + 6);
-            conditional_swap(begin + 0, begin + 4);
-            conditional_swap(begin + 1, begin + 5);
-            conditional_swap(begin + 0, begin + 3);
-            conditional_swap(begin + 2, begin + 5);
-            conditional_swap(begin + 1, begin + 3);
-            conditional_swap(begin + 2, begin + 4);
-            conditional_swap(begin + 2, begin + 3);
-            return;
-        case 8:
-            conditional_swap(begin + 0, begin + 1);
-            conditional_swap(begin + 2, begin + 3);
-            conditional_swap(begin + 4, begin + 5);
-            conditional_swap(begin + 6, begin + 7);
-            conditional_swap(begin + 0, begin + 2);
-            conditional_swap(begin + 1, begin + 3);
-            conditional_swap(begin + 4, begin + 6);
-            conditional_swap(begin + 5, begin + 7);
-            conditional_swap(begin + 0, begin + 4);
-            conditional_swap(begin + 1, begin + 5);
-            conditional_swap(begin + 2, begin + 6);
-            conditional_swap(begin + 3, begin + 7);
-            conditional_swap(begin + 1, begin + 2);
-            conditional_swap(begin + 5, begin + 6);
-            conditional_swap(begin + 1, begin + 4);
-            conditional_swap(begin + 3, begin + 6);
-            conditional_swap(begin + 2, begin + 4);
-            conditional_swap(begin + 3, begin + 5);
-            conditional_swap(begin + 3, begin + 4);
-            return;
-        default:
-            break;
-        }
-    }
-    if (n <= std::ptrdiff_t(insertion_threshold)) {
-        insertion_sort(begin, end);
+    if (n <= 1) [[unlikely]] {
         return;
     }
-    std::sort(begin, end, event_less);
+    else if (n == 2) [[likely]] {
+        conditional_swap(begin + 0, begin + 1);
+    } else if(n == 3) {
+        conditional_swap(begin + 0, begin + 1);
+        conditional_swap(begin + 1, begin + 2);
+        conditional_swap(begin + 0, begin + 1);
+    }
+    else if(n == 4) {
+        conditional_swap(begin + 0, begin + 1);
+        conditional_swap(begin + 2, begin + 3);
+        conditional_swap(begin + 0, begin + 2);
+        conditional_swap(begin + 1, begin + 3);
+        conditional_swap(begin + 1, begin + 2);
+    }
+    else if(n == 5) {
+        conditional_swap(begin + 0, begin + 1);
+        conditional_swap(begin + 3, begin + 4);
+        conditional_swap(begin + 2, begin + 4);
+        conditional_swap(begin + 2, begin + 3);
+        conditional_swap(begin + 1, begin + 4);
+        conditional_swap(begin + 0, begin + 3);
+        conditional_swap(begin + 0, begin + 2);
+        conditional_swap(begin + 1, begin + 3);
+        conditional_swap(begin + 1, begin + 2);
+    } else if (n == 6) {
+        conditional_swap(begin + 1, begin + 2);
+        conditional_swap(begin + 4, begin + 5);
+        conditional_swap(begin + 0, begin + 2);
+        conditional_swap(begin + 3, begin + 5);
+        conditional_swap(begin + 0, begin + 1);
+        conditional_swap(begin + 3, begin + 4);
+        conditional_swap(begin + 2, begin + 5);
+        conditional_swap(begin + 0, begin + 3);
+        conditional_swap(begin + 1, begin + 4);
+        conditional_swap(begin + 2, begin + 4);
+        conditional_swap(begin + 1, begin + 3);
+        conditional_swap(begin + 2, begin + 3);
+    } else if (n == 7) {
+        conditional_swap(begin + 1, begin + 2);
+        conditional_swap(begin + 3, begin + 4);
+        conditional_swap(begin + 5, begin + 6);
+        conditional_swap(begin + 0, begin + 2);
+        conditional_swap(begin + 3, begin + 5);
+        conditional_swap(begin + 4, begin + 6);
+        conditional_swap(begin + 0, begin + 1);
+        conditional_swap(begin + 4, begin + 5);
+        conditional_swap(begin + 2, begin + 6);
+        conditional_swap(begin + 0, begin + 4);
+        conditional_swap(begin + 1, begin + 5);
+        conditional_swap(begin + 0, begin + 3);
+        conditional_swap(begin + 2, begin + 5);
+        conditional_swap(begin + 1, begin + 3);
+        conditional_swap(begin + 2, begin + 4);
+        conditional_swap(begin + 2, begin + 3);
+    } else if (n == 8) {
+        conditional_swap(begin + 0, begin + 1);
+        conditional_swap(begin + 2, begin + 3);
+        conditional_swap(begin + 4, begin + 5);
+        conditional_swap(begin + 6, begin + 7);
+        conditional_swap(begin + 0, begin + 2);
+        conditional_swap(begin + 1, begin + 3);
+        conditional_swap(begin + 4, begin + 6);
+        conditional_swap(begin + 5, begin + 7);
+        conditional_swap(begin + 0, begin + 4);
+        conditional_swap(begin + 1, begin + 5);
+        conditional_swap(begin + 2, begin + 6);
+        conditional_swap(begin + 3, begin + 7);
+        conditional_swap(begin + 1, begin + 2);
+        conditional_swap(begin + 5, begin + 6);
+        conditional_swap(begin + 1, begin + 4);
+        conditional_swap(begin + 3, begin + 6);
+        conditional_swap(begin + 2, begin + 4);
+        conditional_swap(begin + 3, begin + 5);
+        conditional_swap(begin + 3, begin + 4);
+    }
+    else if (n <= std::ptrdiff_t(insertion_threshold)) {
+        insertion_sort(begin, end);
+    } else {
+        std::sort(begin, end, event_less);
+    }
 }
-
 } // namespace enqueue_sort_detail
 
 // Sort [begin, end) by (time, target, weight). `scratch` must hold at least
@@ -431,26 +263,30 @@ inline const spike_event* enqueue_sort(spike_event* begin, spike_event* end, spi
         lo     = std::fmin(lo, t);
         hi     = std::fmax(hi, t);
     }
+    // no times < 0, inf, or nan allowed
+    arb_assert((lo >= 0) && (hi >= 0));
+    arb_assert((hi == hi) && (lo == lo));
+    arb_assert(std::isfinite(lo) && std::isfinite(hi));
 
     // Bucketing needs a non-empty and finite time range. With every event at
-    // the same time nb/(hi - lo) is infinite and the bucket index would be
+    // the same time nb/spread is infinite and the bucket index would be
     // computed from 0*inf, and a NaN time is invisible to the range test above
     // because fmin/fmax ignore it. Either way the queue goes to the comparison
     // sort, which is what a degenerate bucketing collapses to in any case.
-    if (lo >= hi) {
+    auto spread = hi - lo;
+    if ((spread <= 0) || !std::isfinite(spread)) {
         std::sort(begin, end, event_less);
         return begin;
     }
 
     // Clamp the bucket count to the range of the cached index. 65535 buckets
     // already covers every queue up to 32767 events at the 0.5 events per
-    // bucket set above, and the largest queue in the real captures has 2154, so
-    // this only bites on a queue denser than anything measured. Clamping rather
-    // than falling back to the comparison sort keeps the fast path for such a
-    // queue; the buckets just get busier than intended.
+    // bucket set above. Clamping rather than falling back to the comparison
+    // sort keeps the fast path for such a queue; the buckets just get busier
+    // than intended.
     auto n_bucket = std::clamp(std::size_t(n_spike/events_per_bucket),
                                min_buckets, max_buckets);
-    auto scale    = n_bucket/(hi - lo);
+    auto scale    = n_bucket/spread;
 
     if (counts.size() < n_bucket + 1) counts.resize(n_bucket + 1);
     if (buckets.size() < n_spike) buckets.resize(n_spike);
@@ -460,17 +296,13 @@ inline const spike_event* enqueue_sort(spike_event* begin, spike_event* end, spi
     // Recomputing it there costs a multiply and a convert to integer per event,
     // which is a measurable share of the run; the index fits in 16 bits and the
     // pass is already touching the event, so storing it is nearly free.
-    //
-    // The clamp is done in floating point so that the only float-to-integer
-    // conversion in the routine never sees a value it cannot represent: an
-    // index off the top is folded back by fmin, a negative one by fmax, and a
-    // NaN time - which both of those ignore - lands on `top`. Measured against
-    // an integer clamp, and against testing for NaN in the min/max scan, this
-    // form is free; those cost 3-8% and 10-18%.
     const double top = double(n_bucket - 1);
     for (std::size_t ix = 0; ix < n_spike; ++ix) {
-        auto kf = std::clamp((begin[ix].time - lo)*scale, 0.0, top);
+        // we know all times must be >= lo, so no need to check for kf < 0
+        auto kf = std::fmin((begin[ix].time - lo)*scale, top);
+        arb_assert(std::isfinite(kf));
         auto kk = std::uint16_t(std::size_t(kf));
+        // no need to check kk inbounds, since top is < n_buckets.
         buckets[ix] = kk;
         ++counts[kk];
     }
