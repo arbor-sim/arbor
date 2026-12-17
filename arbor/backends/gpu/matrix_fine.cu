@@ -152,15 +152,6 @@ void solve_matrix_fine(T* __restrict__ const rhs,
                     s_add_rhs[tid] = add_rhs;
                 }
             }
-            // Update d and rhs at the parent node of this branch.
-            // A parent may have more than one contributing to it, so we use
-            {
-                const unsigned parent_index = next_lvl_meta.matrix_data_index;
-                const unsigned p = parent_index + lvl_parents[tid];
-                const T factor = -u[pos] / d[pos];
-                gpu_atomic_add(d + p, factor*u[pos]);
-                gpu_atomic_add(rhs + p, factor*rhs[pos]);
-            }
         }
         __syncthreads();
 
