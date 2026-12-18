@@ -36,12 +36,16 @@
 
 namespace arb {
 
-communicator::communicator(const recipe& rec, const domain_decomposition_ptr dom_dec, context ctx):
+communicator::communicator(const recipe& rec,
+                           const domain_decomposition_ptr dom_dec,
+                           context ctx):
     num_total_cells_{rec.num_cells()},
     num_local_cells_{dom_dec->num_local_cells()},
     num_local_groups_{dom_dec->num_groups()},
     num_domains_{(cell_size_type)ctx->distributed->size()},
-    ctx_(std::move(ctx)) {}
+    ctx_(std::move(ctx)) {
+    if (!ctx_->spike_exchange.is_off()) router_ = std::make_unique<neighborhood_router>(ctx_->spike_exchange, ctx_->distributed);
+}
 
 constexpr inline
 bool is_external(cell_gid_type c) {
@@ -661,14 +665,7 @@ time_type communicator::min_delay() {
     return res;
 }
 
-communicator::spikes
-communicator::exchange(std::vector<spike>& local_spikes) {
-    PE(exchange);
-    PE(sort);
-    // sort the spikes in ascending order of source gid
-    util::sort_by(local_spikes, [](spike s){ return s.source; });
-    PL(sort);
-
+gathered_vector<spike> communicator::exchange_all_to_all(const std::vector<spike>& local_spikes) {
     PE(sum_spikes);
     num_local_spikes_ += local_spikes.size();
     num_spikes_ += ctx_->distributed->sum(local_spikes.size());
@@ -677,9 +674,57 @@ communicator::exchange(std::vector<spike>& local_spikes) {
     auto a2a_vector = src_ranks_.generate_all_to_all_vector(local_spikes);
 
     PE(all2all);
-    // global all-to-all to gather a local copy of the global spike list on each node.
+    // global all-to-all to send each spike to the ranks with connections from its source.
     auto global_spikes = ctx_->distributed->all_to_all_spikes(a2a_vector);
     PL(all2all);
+    return global_spikes;
+}
+
+gathered_vector<spike> communicator::exchange_neighborhoods(const std::vector<spike>& local_spikes,
+                                                            std::optional<std::ptrdiff_t> epoch_id) {
+    PE(neighborhoods);
+    auto spikes = router_->exchange(local_spikes, epoch_id);
+    PL(neighborhoods);
+
+    // Counting needs a global reduction, so only count when all spikes have been exchanged.
+    PE(sum_spikes);
+    num_local_spikes_ += local_spikes.size();
+    num_uncounted_spikes_ += local_spikes.size();
+    if (!epoch_id) {
+        num_spikes_ += ctx_->distributed->sum(num_uncounted_spikes_);
+        num_uncounted_spikes_ = 0;
+    }
+    PL(sum_spikes);
+    return spikes;
+}
+
+void communicator::schedule_exchange(time_type interval) {
+    if (!router_) return;
+    // minimum delay of the connections from each source domain
+    std::vector<time_type> min_delays(num_domains_, std::numeric_limits<time_type>::infinity());
+    for (auto dom: util::make_span(num_domains_)) {
+        for (const auto& [src, range]: connections_.first_occurence[dom]) {
+            for (auto idx: util::make_span(range.first, range.second)) {
+                min_delays[dom] = std::min<time_type>(min_delays[dom], connections_.delays[idx]);
+            }
+        }
+    }
+    router_->update(min_delays, src_ranks_.source_to_ranks, interval);
+}
+
+std::vector<spike_exchange_level> communicator::exchange_levels() const {
+    return router_ ? router_->levels() : std::vector<spike_exchange_level>{};
+}
+
+communicator::spikes
+communicator::exchange(std::vector<spike>& local_spikes, std::optional<std::ptrdiff_t> epoch_id) {
+    PE(exchange);
+    PE(sort);
+    // sort the spikes in ascending order of source gid
+    util::sort_by(local_spikes, [](spike s){return s.source;});
+    PL(sort);
+
+    auto global_spikes = router_ ? exchange_neighborhoods(local_spikes, epoch_id) : exchange_all_to_all(local_spikes);
 
     // Get remote spikes
     PE(remote);
@@ -711,6 +756,8 @@ void communicator::remote_ctrl_send_done() { ctx_->distributed->remote_ctrl_send
 // 1. find all connections [(s, o, i, d, w) s.t. s == src]
 // 2. queues[i] <- (o, t + d, w) .forall. found connections
 // Note: both connections _and_ spikes contain duplicates in the source field.
+// Note: with neighbourhood exchange, our own spikes are passed in whether or
+//       not they have local targets, so sources without connections are skipped.
 template<typename S>
 void append_events_from_domain(const connections_list& cons, size_t dom,
                                const S& spikes,
@@ -722,7 +769,12 @@ void append_events_from_domain(const connections_list& cons, size_t dom,
     while (scur < send) {
         auto sfst = scur;
         auto src = scur->source;
-        const auto& [cfst, clst] = lut.at(std::bit_cast<std::uint64_t>(src));
+        auto it = lut.find(std::bit_cast<std::uint64_t>(src));
+        if (it == lut.end()) {
+            while (scur < send && scur->source == src) ++scur;
+            continue;
+        }
+        const auto& [cfst, clst] = it->second;
         for (auto cidx = cfst; cidx < clst; ++cidx) {
             auto iod = cons.idx_on_domain[cidx];
             auto& que = queues[iod];
@@ -796,7 +848,8 @@ const connections_list& communicator::connections() const { return connections_;
 void communicator::reset() {
     num_spikes_ = 0;
     num_local_spikes_ = 0;
-
+    num_uncounted_spikes_ = 0;
+    if (router_) router_->clear();
 }
 
 } // namespace arb

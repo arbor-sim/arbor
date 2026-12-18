@@ -3,6 +3,7 @@
 #include <memory>
 #include <string>
 #include <cstring>
+#include <vector>
 
 #include <arbor/export.hpp>
 #include <arbor/context.hpp>
@@ -63,6 +64,22 @@ struct distributed_request {
     std::unique_ptr<distributed_request_interface> impl;
 };
 
+// A fixed, sparse communication pattern between ranks, in which the calling
+// rank receives from `sources()` and sends to `destinations()`. Creating and
+// using a neighbourhood are collective operations over all ranks.
+struct distributed_neighborhood {
+    // Ranks we receive from; partitions of gathered results follow this order.
+    virtual const std::vector<int>& sources() const = 0;
+    // Ranks that receive from us.
+    virtual const std::vector<int>& destinations() const = 0;
+    // Send local_spikes to all destinations and receive from all sources.
+    virtual gathered_vector<spike> gather_spikes(const std::vector<spike>& local_spikes) const = 0;
+
+    virtual ~distributed_neighborhood() = default;
+};
+
+using distributed_neighborhood_ptr = std::unique_ptr<distributed_neighborhood>;
+
 // Defines the concept/interface for a distributed communication context.
 //
 // Uses value-semantic type erasure to define the interface, so that
@@ -105,6 +122,11 @@ public:
         return impl_->gather_gids(local_gids);
     }
 
+    // Collective: every rank must call this, naming the ranks it receives from.
+    distributed_neighborhood_ptr make_neighborhood(const std::vector<int>& sources) const {
+        return impl_->make_neighborhood(sources);
+    }
+
     gathered_vector<cell_member_type> all_to_all_gids_domains(const std::vector<std::vector<cell_member_type>>& local_spikes) const {
         return impl_->all_to_all_gids_domains(local_spikes);
     }
@@ -123,41 +145,33 @@ public:
 
     template <typename T>
     distributed_request send_recv_nonblocking(std::size_t recv_count,
-        T* recv_data,
-        int source_id,
-        std::size_t send_count,
-        const T* send_data,
-        int dest_id,
-        int tag) const {
+                                              T* recv_data,
+                                              int source_id,
+                                              std::size_t send_count,
+                                              const T* send_data,
+                                              int dest_id,
+                                              int tag) const {
         static_assert(std::is_trivially_copyable<T>::value,
-            "send_recv_nonblocking: Type T must be trivially copyable for memcpy or MPI send / "
-            "recv using MPI_BYTE.");
+                      "send_recv_nonblocking: Type T must be trivially copyable for memcpy or MPI send / "
+                      "recv using MPI_BYTE.");
 
         return impl_->send_recv_nonblocking(recv_count * sizeof(T),
-            recv_data,
-            source_id,
-            send_count * sizeof(T),
-            send_data,
-            dest_id,
-            tag);
+                                            recv_data,
+                                            source_id,
+                                            send_count * sizeof(T),
+                                            send_data,
+                                            dest_id,
+                                            tag);
     }
 
-    int id() const {
-        return impl_->id();
-    }
+    // Collective: whether value is true on all / any ranks.
+    bool all(bool value) const { return min(int(value)); }
+    bool any(bool value) const { return max(int(value)); }
 
-    int size() const {
-        return impl_->size();
-    }
-
-    void barrier() const {
-        impl_->barrier();
-    }
-
-    std::string name() const {
-        return impl_->name();
-    }
-
+    int id() const { return impl_->id(); }
+    int size() const { return impl_->size(); }
+    void barrier() const { impl_->barrier(); }
+    std::string name() const { return impl_->name(); }
     void remote_ctrl_send_continue(const epoch& e) const { return impl_->remote_ctrl_send_continue(e); }
     void remote_ctrl_send_done() const { return impl_->remote_ctrl_send_done(); }
 
@@ -173,6 +187,8 @@ private:
         remote_gather_spikes(const spike_vector& local_spikes) const = 0;
         virtual gathered_vector<cell_gid_type>
         gather_gids(const gid_vector& local_gids) const = 0;
+        virtual distributed_neighborhood_ptr
+        make_neighborhood(const std::vector<int>& sources) const = 0;
         virtual gathered_vector<cell_member_type>
         all_to_all_gids_domains(const std::vector<std::vector<cell_member_type>>& local_spikes) const = 0;
         virtual cell_label_range
@@ -182,12 +198,12 @@ private:
         virtual std::vector<std::string>
         gather(std::string value, int root) const = 0;
         virtual distributed_request send_recv_nonblocking(std::size_t recv_count,
-            void* recv_data,
-            int source_id,
-            std::size_t send_count,
-            const void* send_data,
-            int dest_id,
-            int tag) const = 0;
+                                                          void* recv_data,
+                                                          int source_id,
+                                                          std::size_t send_count,
+                                                          const void* send_data,
+                                                          int dest_id,
+                                                          int tag) const = 0;
         virtual int id() const = 0;
         virtual int size() const = 0;
         virtual void barrier() const = 0;
@@ -221,6 +237,10 @@ private:
         gather_gids(const gid_vector& local_gids) const override {
             return wrapped.gather_gids(local_gids);
         }
+        distributed_neighborhood_ptr
+        make_neighborhood(const std::vector<int>& sources) const override {
+            return wrapped.make_neighborhood(sources);
+        }
         gathered_vector<cell_member_type>
         all_to_all_gids_domains(const std::vector<std::vector<cell_member_type>>& gids_domains) const override {
             return wrapped.all_to_all_gids_domains(gids_domains);
@@ -238,27 +258,18 @@ private:
             return wrapped.gather(value, root);
         }
         distributed_request send_recv_nonblocking(std::size_t recv_count,
-            void* recv_data,
-            int source_id,
-            std::size_t send_count,
-            const void* send_data,
-            int dest_id,
-            int tag) const override {
-            return wrapped.send_recv_nonblocking(
-                recv_count, recv_data, source_id, send_count, send_data, dest_id, tag);
+                                                  void* recv_data,
+                                                  int source_id,
+                                                  std::size_t send_count,
+                                                  const void* send_data,
+                                                  int dest_id,
+                                                  int tag) const override {
+            return wrapped.send_recv_nonblocking(recv_count, recv_data, source_id, send_count, send_data, dest_id, tag);
         }
-        int id() const override {
-            return wrapped.id();
-        }
-        int size() const override {
-            return wrapped.size();
-        }
-        void barrier() const override {
-            wrapped.barrier();
-        }
-        std::string name() const override {
-            return wrapped.name();
-        }
+        int id() const override { return wrapped.id(); }
+        int size() const override { return wrapped.size(); }
+        void barrier() const override { wrapped.barrier(); }
+        std::string name() const override { return wrapped.name(); }
 
         void remote_ctrl_send_continue(const epoch& e) const override { return wrapped.remote_ctrl_send_continue(e); }
         void remote_ctrl_send_done() const override { return wrapped.remote_ctrl_send_done(); }
@@ -275,29 +286,40 @@ struct local_context {
     gathered_vector<spike>
     gather_spikes(const std::vector<spike>& local_spikes) const {
         using count_type = typename gathered_vector<spike>::count_type;
-        return gathered_vector<spike>(
-            std::vector<spike>(local_spikes),
-            {0u, static_cast<count_type>(local_spikes.size())}
-        );
+        return {std::vector<spike>(local_spikes),
+                {0u, static_cast<count_type>(local_spikes.size())}};
     }
     gathered_vector<spike> all_to_all_spikes(const gathered_vector<spike>& local) const {
         using count_type = typename gathered_vector<spike>::count_type;
         std::vector<count_type> partition{0, local.count(0)};
         const auto& spikes = local.values();
         std::vector<spike> gathered(spikes.begin(), spikes.begin() + local.count(0));
-        return gathered_vector<spike>(std::move(gathered), std::move(partition));
+        return {std::move(gathered), std::move(partition)};
     }
     std::vector<spike>
-    remote_gather_spikes(const std::vector<spike>& local_spikes) const {
-        return {};
-    }
+    remote_gather_spikes(const std::vector<spike>& local_spikes) const { return {}; }
     gathered_vector<cell_gid_type>
     gather_gids(const std::vector<cell_gid_type>& local_gids) const {
         using count_type = typename gathered_vector<cell_gid_type>::count_type;
-        return gathered_vector<cell_gid_type>(
-                std::vector<cell_gid_type>(local_gids),
-                {0u, static_cast<count_type>(local_gids.size())}
-        );
+        return {std::vector<cell_gid_type>(local_gids),
+                {0u, static_cast<count_type>(local_gids.size())}};
+    }
+    distributed_neighborhood_ptr make_neighborhood(const std::vector<int>& sources) const {
+        struct local_neighborhood: distributed_neighborhood {
+            std::vector<int> ranks;
+            explicit local_neighborhood(std::vector<int> r): ranks(std::move(r)) {}
+            const std::vector<int>& sources() const override { return ranks; }
+            const std::vector<int>& destinations() const override { return ranks; }
+            gathered_vector<spike> gather_spikes(const std::vector<spike>& local_spikes) const override {
+                using count_type = typename gathered_vector<spike>::count_type;
+                if (ranks.empty()) return {{}, {0u}};
+                return {std::vector<spike>(local_spikes), {0u, static_cast<count_type>(local_spikes.size())}};
+            }
+        };
+        for (auto src: sources) {
+            if (src != 0) throw arbor_internal_error("make_neighborhood: source rank must be 0 for local context.");
+        }
+        return std::make_unique<local_neighborhood>(sources.empty() ? std::vector<int>{} : std::vector<int>{0});
     }
     gathered_vector<cell_member_type> all_to_all_gids_domains(const std::vector<std::vector<cell_member_type>>& gids_domains) const {
         using count_type = typename gathered_vector<cell_member_type>::count_type;
@@ -306,17 +328,14 @@ struct local_context {
         std::vector<count_type> partition;
         partition.push_back(0);
 
-        for (const auto& v : gids_domains) {
-            gathered.insert(gathered.end(), v.begin(), v.end());
-        }
+        for (const auto& v: gids_domains) gathered.insert(gathered.end(), v.begin(), v.end());
 
         partition.push_back(static_cast<count_type>(gathered.size()));
-        return gathered_vector<cell_member_type>(std::move(gathered), std::move(partition));
+        return {std::move(gathered), std::move(partition)};
     }
     void remote_ctrl_send_continue(const epoch&) const {}
     void remote_ctrl_send_done() const {}
-    cell_label_range
-    gather_cell_label_range(const cell_label_range& local_ranges) const {
+    cell_label_range gather_cell_label_range(const cell_label_range& local_ranges) const {
         return local_ranges;
     }
     cell_labels_and_gids
@@ -329,22 +348,20 @@ struct local_context {
     }
 
     distributed_request send_recv_nonblocking(std::size_t dest_count,
-        void* dest_data,
-        int dest,
-        std::size_t source_count,
-        const void* source_data,
-        int source,
-        int tag) const {
-        if (source != 0 || dest != 0)
-            throw arbor_internal_error(
-                "send_recv_nonblocking: source and destination id must be 0 for local context.");
-        if (dest_count != source_count)
-            throw arbor_internal_error(
-                "send_recv_nonblocking: dest_count not equal to source_count.");
+                                              void* dest_data,
+                                              int dest,
+                                              std::size_t source_count,
+                                              const void* source_data,
+                                              int source,
+                                              int tag) const {
+        if (source != 0 || dest != 0) {
+            throw arbor_internal_error("send_recv_nonblocking: source and destination id must be 0 for local context.");
+        }
+        if (dest_count != source_count) {
+            throw arbor_internal_error("send_recv_nonblocking: dest_count not equal to source_count.");
+        }
         std::memcpy(dest_data, source_data, source_count);
-
-        return distributed_request{
-            std::make_unique<distributed_request::distributed_request_interface>()};
+        return {std::make_unique<distributed_request::distributed_request_interface>()};
     }
 
     int id() const { return 0; }
@@ -371,8 +388,7 @@ inline distributed_context::distributed_context():
 
 using distributed_context_handle = std::shared_ptr<distributed_context>;
 
-inline
-distributed_context_handle make_local_context() {
+inline distributed_context_handle make_local_context() {
     return std::make_shared<distributed_context>();
 }
 
