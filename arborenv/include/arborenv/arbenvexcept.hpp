@@ -32,6 +32,11 @@ struct ARB_SYMBOL_VISIBLE no_such_gpu: arborenv_exception {
     int gpu_id;
 };
 
+struct ARB_SYMBOL_VISIBLE not_enough_gpus: arborenv_exception {
+    not_enough_gpus(int gpu_count);
+    int gpu_count;
+};
+
 struct ARB_SYMBOL_VISIBLE gpu_uuid_error: arborenv_exception {
     gpu_uuid_error(std::string what);
 };

@@ -10,6 +10,7 @@
 #include <stdexcept>
 #include <vector>
 
+#include <arborenv/arbenvexcept.hpp>
 #include <arbor/util/scope_exit.hpp>
 #include "gpu_uuid.hpp"
 #include "gpu_api.hpp"
@@ -134,8 +135,8 @@ int compare_gpu_groups(std::pair<I,I> l, std::pair<I,I> r) {
 
 gpu_rank assign_gpu(const std::vector<uuid>& uids,
                     const std::vector<int>&  uid_part,
-                    int rank)
-{
+                    int rank,
+                    gpu_assignment mode) {
     // Determine the number of ranks in MPI communicator
     auto nranks = uid_part.size()-1;
 
@@ -174,7 +175,18 @@ gpu_rank assign_gpu(const std::vector<uuid>& uids,
 
     // Assign GPUs to the first ngpu ranks. If there are more ranks than GPUs,
     // some ranks will not be assigned a GPU (return -1).
-    return pos_in_group<ngpu_in_group? gpu_rank(pos_in_group): gpu_rank(-1);
+    switch (mode) {
+    case gpu_assignment::partial: {
+        return (pos_in_group < ngpu_in_group) ? gpu_rank(pos_in_group): gpu_rank(-1);
+    }
+    case gpu_assignment::total: {
+        if (pos_in_group < ngpu_in_group) return gpu_rank(pos_in_group);
+        throw not_enough_gpus(pos_in_group);
+    }
+    case gpu_assignment::wrap: {
+        return gpu_rank(pos_in_group % ngpu_in_group);
+    }
+    }
 }
 
 } // namespace arbenv
