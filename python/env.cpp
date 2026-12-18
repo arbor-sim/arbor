@@ -29,7 +29,7 @@ namespace pyarb {
 
         s.def(
              "find_private_gpu",
-             [](py::object mpi, arbenv::gpu_assignment) {
+             [](py::object mpi, arbenv::gpu_assignment mode) {
 #ifndef ARB_GPU_ENABLED
                  throw pyarb_error("Private GPU: Arbor is not configured with GPU support.");
 #else
@@ -38,9 +38,9 @@ namespace pyarb {
 #else
                  auto err = "Private GPU: Invalid MPI Communicator.";
                  if (can_convert_to_mpi_comm(mpi)) {
-                     return arbenv::find_private_gpu<MPI_Comm>(convert_to_mpi_comm(mpi));
+                     return arbenv::find_private_gpu<MPI_Comm>(convert_to_mpi_comm(mpi), mode);
                  } else if (auto c = py2optional<mpi_comm_shim>(mpi, err)) {
-                     return arbenv::find_private_gpu(c->comm);
+                     return arbenv::find_private_gpu(c->comm, mode);
                  } else {
                      throw pyarb_error(err);
                  }
