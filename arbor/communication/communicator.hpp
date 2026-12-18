@@ -2,6 +2,7 @@
 
 #include <memory>
 #include <optional>
+#include <tuple>
 #include <vector>
 
 #include <arbor/common_types.hpp>
@@ -103,9 +104,97 @@ public:
 
     void set_remote_spike_filter(const spike_predicate&);
 
+    // Incremental changes to the connection table, without rebuilding it from
+    // a recipe. Each entry is a target gid, which must be local to this rank,
+    // and a connection terminating on it. Either all entries of a call are
+    // applied or, if an exception is thrown, none of them.
+    //
+    // Additions and removals only change the local table. commit_connections
+    // must be called collectively afterwards, before spikes are exchanged
+    // again, to tell the source ranks where to send their spikes.
+    void add_connections(const std::vector<std::tuple<cell_gid_type, cell_connection>>& conns,
+                         const domain_decomposition_ptr dom_dec,
+                         const label_resolution_map& source_resolution_map,
+                         const label_resolution_map& target_resolution_map);
+    void add_connections(const std::vector<std::tuple<cell_gid_type, raw_cell_connection>>& conns,
+                         const domain_decomposition_ptr dom_dec,
+                         const label_resolution_map& target_resolution_map);
+
+    // Remove one matching connection per entry. A connection matches if source
+    // and target cells, weight, and delay are equal, and its lids are among
+    // those the labels refer to. Throws missing_connection if no match is left
+    // for an entry.
+    void remove_connections(const std::vector<std::tuple<cell_gid_type, cell_connection>>& conns,
+                            const domain_decomposition_ptr dom_dec,
+                            const label_resolution_map& source_resolution_map,
+                            const label_resolution_map& target_resolution_map);
+    void remove_connections(const std::vector<std::tuple<cell_gid_type, raw_cell_connection>>& conns,
+                            const domain_decomposition_ptr dom_dec,
+                            const label_resolution_map& target_resolution_map);
+
+    // Set the weight and delay of one matching connection per entry, which
+    // holds the new weight and delay after the connection; matching is as for
+    // remove_connections, against the table as it was before the call. New
+    // weights take effect at once. Changed delays require a commit, as they
+    // may change the minimum delay.
+    void modify_connections(const std::vector<std::tuple<cell_gid_type, cell_connection, float, units::quantity>>& conns,
+                            const domain_decomposition_ptr dom_dec,
+                            const label_resolution_map& source_resolution_map,
+                            const label_resolution_map& target_resolution_map);
+    void modify_connections(const std::vector<std::tuple<cell_gid_type, raw_cell_connection, float, units::quantity>>& conns,
+                            const domain_decomposition_ptr dom_dec,
+                            const label_resolution_map& target_resolution_map);
+
+    // Collective: make the changes of add_connections, remove_connections, and
+    // modify_connections known to the ranks that own the sources.
+    void commit_connections();
+
+    // The local connection table was changed since the last commit.
+    bool has_uncommitted_connections() const { return uncommitted_; }
+
     const connections_list& connections() const;
 
 private:
+    // Resolve connections and call f(tgt_gid, src_domain, connection) on each.
+    template <typename C, typename F>
+    void for_each_resolved(const std::vector<std::tuple<cell_gid_type, C>>& conns,
+                           const domain_decomposition_ptr dom_dec,
+                           const label_resolution_map* source_resolution_map,
+                           const label_resolution_map& target_resolution_map,
+                           F&& f) const;
+    template <typename C>
+    void add_connections_impl(const std::vector<std::tuple<cell_gid_type, C>>& conns,
+                              const domain_decomposition_ptr dom_dec,
+                              const label_resolution_map* source_resolution_map,
+                              const label_resolution_map& target_resolution_map);
+    // A connection in connections_ matched by an entry of remove_connections
+    // or modify_connections.
+    struct connection_match {
+        cell_size_type domain; // source domain
+        std::size_t index;     // in connections_
+    };
+    // Match each entry, whose first two elements are a target gid and a
+    // connection, to a distinct connection. Throws missing_connection if an
+    // entry has no match left.
+    template <typename Entry>
+    std::vector<connection_match> match_connections(const std::vector<Entry>& entries,
+                                                    const domain_decomposition_ptr dom_dec,
+                                                    const label_resolution_map* source_resolution_map,
+                                                    const label_resolution_map& target_resolution_map) const;
+    template <typename C>
+    void remove_connections_impl(const std::vector<std::tuple<cell_gid_type, C>>& conns,
+                                 const domain_decomposition_ptr dom_dec,
+                                 const label_resolution_map* source_resolution_map,
+                                 const label_resolution_map& target_resolution_map);
+    template <typename C>
+    void modify_connections_impl(const std::vector<std::tuple<cell_gid_type, C, float, units::quantity>>& conns,
+                                 const domain_decomposition_ptr dom_dec,
+                                 const label_resolution_map* source_resolution_map,
+                                 const label_resolution_map& target_resolution_map);
+
+    // Rebuild src_ranks_ from the connection table; collective.
+    void update_source_ranks();
+
     gathered_vector<spike> exchange_all_to_all(const std::vector<spike>& local_spikes);
     gathered_vector<spike> exchange_neighborhoods(const std::vector<spike>& local_spikes,
                                                   std::optional<std::ptrdiff_t> epoch_id);
@@ -135,6 +224,7 @@ private:
     connections_list ext_connections_;
     std::uint64_t num_spikes_ = 0u;
     std::uint64_t num_local_spikes_ = 0u;
+    bool uncommitted_ = false;
     context ctx_;
 };
 
