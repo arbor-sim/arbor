@@ -93,65 +93,61 @@ std::vector<ConnectionType> generate_network_connections_impl(const recipe& rec,
     std::vector<std::vector<network_site_info_extended>> tgt_site_batches(num_batches);
 
     for (const auto& [kind, gids]: gids_by_kind) {
-        const auto batch_size = (gids.size() + num_batches - 1) / num_batches;
+        auto n_gid = gids.size();
+        auto batch_size = threading::batch_size(n_gid, num_batches);
         // populate network sites for source and target
         if (kind == cell_kind::cable) {
             const auto& cable_gids = gids;
-            threading::parallel_for::apply(
-                0, cable_gids.size(), batch_size, ctx->thread_pool.get(), [&](int i) {
-                    const auto batch_idx = ctx->thread_pool->get_current_thread_id().value();
-                    auto& src_sites = src_site_batches[batch_idx];
-                    auto& tgt_sites = tgt_site_batches[batch_idx];
-                    const auto gid = cable_gids[i];
-                    const auto kind = rec.get_cell_kind(gid);
-                    // We need access to morphology, so the cell is create directly
-                    cable_cell cell;
-                    try {
-                        cell = util::any_cast<cable_cell&&>(rec.get_cell_description(gid));
-                    }
-                    catch (std::bad_any_cast&) {
-                        throw bad_cell_description(kind, gid);
-                    }
+            threading::parallel_for(0, cable_gids.size(), batch_size, ctx->thread_pool.get(),
+                                    [&](int i) {
+                                        const auto batch_idx = ctx->thread_pool->get_current_thread_id().value();
+                                        auto& src_sites      = src_site_batches[batch_idx];
+                                        auto& tgt_sites      = tgt_site_batches[batch_idx];
+                                        const auto gid       = cable_gids[i];
+                                        const auto kind      = rec.get_cell_kind(gid);
+                                        // We need access to morphology, so the cell is create directly
+                                        cable_cell cell;
+                                        try {
+                                            cell = util::any_cast<cable_cell&&>(rec.get_cell_description(gid));
+                                        } catch (std::bad_any_cast&) { throw bad_cell_description(kind, gid); }
 
-                    auto lid_to_label = [](const std::unordered_multimap<hash_type, lid_range>& map,
-                                            cell_lid_type lid) -> hash_type {
-                        for (const auto& [label, range]: map) {
-                            if (lid >= range.begin && lid < range.end) return label;
-                        }
-                        throw arbor_internal_error("unkown lid");
-                    };
+                                        auto lid_to_label = [](const std::unordered_multimap<hash_type, lid_range>& map,
+                                                               cell_lid_type lid) -> hash_type {
+                                            for (const auto& [label, range]: map) {
+                                                if (lid >= range.begin && lid < range.end) return label;
+                                            }
+                                            throw arbor_internal_error("unkown lid");
+                                        };
 
-                    place_pwlin location_resolver(cell.morphology(), rec.get_cell_isometry(gid));
+                                        place_pwlin location_resolver(cell.morphology(), rec.get_cell_isometry(gid));
 
-                    // check all synapses of cell for potential target
+                                        // check all synapses of cell for potential target
+                                        for (const auto& [_, placed_synapses]: cell.synapses()) {
+                                            for (const auto& p_syn: placed_synapses) {
+                                                const auto& label = lid_to_label(cell.synapse_ranges(), p_syn.lid);
 
-                    for (const auto& [_, placed_synapses]: cell.synapses()) {
-                        for (const auto& p_syn: placed_synapses) {
-                            const auto& label = lid_to_label(cell.synapse_ranges(), p_syn.lid);
+                                                if (selection.select_target(cell_kind::cable, gid, label)) {
+                                                    const mpoint point = location_resolver.at(p_syn.loc);
+                                                    tgt_sites.emplace_back(
+                                                                           network_site_info{
+                                                                               gid, cell_kind::cable, label, p_syn.loc, point},
+                                                                           p_syn.lid);
+                                                }
+                                            }
+                                        }
 
-                            if (selection.select_target(cell_kind::cable, gid, label)) {
-                                const mpoint point = location_resolver.at(p_syn.loc);
-                                tgt_sites.emplace_back(
-                                    network_site_info{
-                                        gid, cell_kind::cable, label, p_syn.loc, point},
-                                    p_syn.lid);
-                            }
-                        }
-                    }
-
-                    // check all detectors of cell for potential source
-                    for (const auto& p_det: cell.detectors()) {
-                        const auto& label = lid_to_label(cell.detector_ranges(), p_det.lid);
-                        if (selection.select_source(cell_kind::cable, gid, label)) {
-                            const mpoint point = location_resolver.at(p_det.loc);
-                            src_sites.emplace_back(
-                                network_site_info{gid, cell_kind::cable, label, p_det.loc, point},
-                                p_det.lid);
-                        }
-                    }
-                });
-        }
-        else {
+                                        // check all detectors of cell for potential source
+                                        for (const auto& p_det: cell.detectors()) {
+                                            const auto& label = lid_to_label(cell.detector_ranges(), p_det.lid);
+                                            if (selection.select_source(cell_kind::cable, gid, label)) {
+                                                const mpoint point = location_resolver.at(p_det.loc);
+                                                src_sites.emplace_back(
+                                                                       network_site_info{gid, cell_kind::cable, label, p_det.loc, point},
+                                                                       p_det.lid);
+                                            }
+                                        }
+                                    });
+        } else {
             // Assuming all other cell types do not have a morphology. We can use label
             // resolution through factory and set local position to 0.
             auto factory = cell_kind_implementation(kind, backend_kind::multicore, *ctx, 0);
@@ -234,34 +230,36 @@ std::vector<ConnectionType> generate_network_connections_impl(const recipe& rec,
     using point_t = decltype(local_tgt_tree)::point_type;
 
     auto sample_sources = [&](const util::range<network_site_info_extended*>& source_range) {
-        const auto batch_size = (source_range.size() + num_batches - 1) / num_batches;
-        threading::parallel_for::apply(
-            0, source_range.size(), batch_size, ctx->thread_pool.get(), [&](int i) {
-                const auto& source = source_range[i];
-                const auto batch_idx = ctx->thread_pool->get_current_thread_id().value();
-                auto& connections = connection_batches[batch_idx];
+        auto n_source = source_range.size();
+        auto batch_size = threading::batch_size(n_source, num_batches);
+        threading::parallel_for(0, n_source, batch_size, ctx->thread_pool.get(),
+                                [&](int i) {
+                                    const auto& source = source_range[i];
+                                    const auto batch_idx = ctx->thread_pool->get_current_thread_id().value();
+                                    auto& connections = connection_batches[batch_idx];
 
-                auto sample = [&](const network_site_info_extended& target) {
-                    if (selection.select_connection(source.info, target.info)) {
-                        const auto w = weight.get(source.info, target.info);
-                        const auto d = delay.get(source.info, target.info);
+                                    auto sample = [&](const network_site_info_extended& target) {
+                                        if (selection.select_connection(source.info, target.info)) {
+                                            const auto w = weight.get(source.info, target.info);
+                                            const auto d = delay.get(source.info, target.info);
+                                            push_back(dom_dec, connections, source, target, w, d);
+                                        }
+                                    };
 
-                        push_back(dom_dec, connections, source, target, w, d);
-                    }
-                };
-
-                if (selection.max_distance().has_value()) {
-                    const double d = selection.max_distance().value();
-                    local_tgt_tree.bounding_box_for_each(point_t{source.info.global_location.x - d,
-                                                                 source.info.global_location.y - d,
-                                                                 source.info.global_location.z - d},
-                                                         point_t{source.info.global_location.x + d,
-                                                                 source.info.global_location.y + d,
-                                                                 source.info.global_location.z + d},
-                                                         sample);
-                }
-                else { local_tgt_tree.for_each(sample); }
-            });
+                                    if (selection.max_distance().has_value()) {
+                                        const double d = selection.max_distance().value();
+                                        local_tgt_tree.bounding_box_for_each(point_t{source.info.global_location.x - d,
+                                                                                     source.info.global_location.y - d,
+                                                                                     source.info.global_location.z - d},
+                                                                             point_t{source.info.global_location.x + d,
+                                                                                     source.info.global_location.y + d,
+                                                                                     source.info.global_location.z + d},
+                                                                             sample);
+                                    }
+                                    else {
+                                        local_tgt_tree.for_each(sample);
+                                    }
+                                });
     };
 
     distributed_for_each(sample_sources, distributed, util::range_view(src_sites));

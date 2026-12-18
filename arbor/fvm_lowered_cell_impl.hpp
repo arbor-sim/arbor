@@ -354,18 +354,20 @@ instantiate_cable_cells(const recipe& rec,
                         fvm_initialization_data& fvm_info,
                         execution_context ctx) {
     using std::any_cast;
-    std::vector<cable_cell> cells;
-    cells.resize(gids.size());
-    threading::parallel_for::apply(0, gids.size(), ctx.thread_pool.get(),
-           [&](cell_size_type i) {
-               auto gid = gids[i];
-               try {
-                   cells[i] = any_cast<cable_cell&&>(rec.get_cell_description(gid));
-               }
-               catch (std::bad_any_cast&) {
-                   throw bad_cell_description(rec.get_cell_kind(gid), gid);
-               }
-           });
+    auto n_gid = gids.size();
+    auto n_thread = ctx.thread_pool->get_num_threads();
+    auto batch = threading::batch_size(n_gid, n_thread);
+    std::vector<cable_cell> cells(n_gid);
+    threading::parallel_for(0, n_gid, batch, ctx.thread_pool.get(),
+                            [&](cell_size_type i) {
+                                auto gid = gids[i];
+                                try {
+                                    cells[i] = any_cast<cable_cell&&>(rec.get_cell_description(gid));
+                                }
+                                    catch (std::bad_any_cast&) {
+                                        throw bad_cell_description(rec.get_cell_kind(gid), gid);
+                                    }
+                            });
     return cells;
 }
 
