@@ -4,6 +4,8 @@
 #include <ostream>
 #include <vector>
 
+#include <arborenv/gpu_env.hpp>
+
 namespace arbenv {
 
 // Store cudaUUID_t in a byte array for easy type punning and comparison.
@@ -34,12 +36,15 @@ std::vector<uuid> get_gpu_uuids();
 
 struct gpu_rank {
     bool error = true;
-    int id = -1;
+    int id     = -1;
 
-    explicit gpu_rank(int id): error(false), id(id) {}
+    explicit gpu_rank(int id) : error(false), id(id) {}
     gpu_rank() = default;
 };
 
-gpu_rank assign_gpu(const std::vector<uuid>& uids, const std::vector<int>&  uid_part, int rank);
+gpu_rank assign_gpu(const std::vector<uuid>& uids,
+                    const std::vector<int>& uid_part,
+                    int rank,
+                    gpu_assignment mode = gpu_assignment::partial);
 
 } // namespace arbenv

@@ -15,7 +15,7 @@ namespace arbenv {
 #ifdef ARB_GPU_ENABLED
 
 template <>
-ARB_ARBORENV_API int find_private_gpu(MPI_Comm comm) {
+ARB_ARBORENV_API int find_private_gpu(MPI_Comm comm, gpu_assignment mode) {
     int nranks;
     int rank;
     MPI_Comm_rank(comm, &rank);
@@ -82,7 +82,7 @@ ARB_ARBORENV_API int find_private_gpu(MPI_Comm comm) {
     MPI_Type_free(&uuid_mpi_type);
 
     // step 4: find the local GPU
-    auto gpu = assign_gpu(global_uuids, gpu_partition, rank);
+    auto gpu = assign_gpu(global_uuids, gpu_partition, rank, mode);
 
     if (test_global_error(gpu.error)) {
         throw gpu_uuid_error(
@@ -97,7 +97,7 @@ ARB_ARBORENV_API int find_private_gpu(MPI_Comm comm) {
 
 // return -1 -> "no gpu" when compiled without GPU support.
 template <>
-ARB_ARBORENV_API int find_private_gpu(MPI_Comm comm) {
+ARB_ARBORENV_API int find_private_gpu(MPI_Comm comm, gpu_assignment) {
     return -1;
 }
 
