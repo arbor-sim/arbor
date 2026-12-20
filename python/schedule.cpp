@@ -12,16 +12,13 @@ namespace py = pybind11;
 
 namespace pyarb {
 
-std::ostream& operator<<(std::ostream& o, const regular_schedule_shim& x) {
-    if (x.tstop.has_value()) {
-        return o << "<arbor.regular_schedule: tstart=" << arb::units::to_string(x.tstart)
-                 << ", dt=" << arb::units::to_string(x.dt)
-                 << ", tstop " << arb::units::to_string(x.tstop.value()) << ">";
-    }
-    else {
-        return o << "<arbor.regular_schedule: tstart=" << arb::units::to_string(x.tstart)
-                 << ", dt=" << arb::units::to_string(x.dt) << ">";
-    }
+std::ostream& operator<<(std::ostream& os, const regular_schedule_shim& x) {
+    os << "<arbor.regular_schedule: tstart=" << arb::units::to_string(x.tstart)
+        << ", dt=" << arb::units::to_string(x.dt);
+    if (x.tstop.has_value()) os << ", tstop " << arb::units::to_string(x.tstop.value());
+    os << ", shift " << arb::units::to_string(x.shift)
+        << ">";
+    return os;
 }
 
 std::ostream& operator<<(std::ostream& o, const explicit_schedule_shim& e) {
@@ -41,10 +38,12 @@ static std::vector<arb::time_type> as_vector(std::pair<const arb::time_type*, co
 
 regular_schedule_shim::regular_schedule_shim(const arb::units::quantity& t0,
                                              const arb::units::quantity& delta_t,
-                                             std::optional<arb::units::quantity> t1) {
+                                             std::optional<arb::units::quantity> t1,
+                                             arb::units::quantity ts) {
     set_tstart(t0);
     set_dt(delta_t);
     set_tstop(t1);
+    set_shift(ts);
 }
 
 regular_schedule_shim::regular_schedule_shim(const arb::units::quantity& delta_t) {
@@ -65,28 +64,27 @@ void regular_schedule_shim::set_tstop(std::optional<arb::units::quantity> t) {
     tstop = t;
 }
 
+void regular_schedule_shim::set_shift(const arb::units::quantity& t) {
+    pyarb::assert_throw(arb::units::is_valid(t.convert_to(arb::units::ms)), "must be convertible to time");
+    shift = t;
+}
+    
 void regular_schedule_shim::set_dt(const arb::units::quantity& t) {
     pyarb::assert_throw(is_positive()(t.value()), "dt must be a positive number");
     pyarb::assert_throw(arb::units::is_valid(t.convert_to(arb::units::ms)), "must be convertible to time");
     dt = t;
 }
 
-regular_schedule_shim::time_type regular_schedule_shim::get_tstart() const {
-    return tstart;
-}
-
-regular_schedule_shim::time_type regular_schedule_shim::get_dt() const {
-    return dt;
-}
-
-regular_schedule_shim::opt_time_type regular_schedule_shim::get_tstop() const {
-    return tstop;
-}
+regular_schedule_shim::time_type regular_schedule_shim::get_tstart() const { return tstart; }
+regular_schedule_shim::time_type regular_schedule_shim::get_dt() const { return dt; }
+regular_schedule_shim::opt_time_type regular_schedule_shim::get_tstop() const { return tstop; }
+regular_schedule_shim::time_type regular_schedule_shim::get_shift() const { return shift; }
 
 arb::schedule regular_schedule_shim::schedule() const {
     return arb::regular_schedule(tstart,
                                  dt,
-                                 tstop.value_or(arb::terminal_time*arb::units::ms));
+                                 tstop.value_or(arb::terminal_time*arb::units::ms),
+                                 shift);
 }
 
 std::vector<arb::time_type> regular_schedule_shim::events(arb::time_type t0, arb::time_type t1) {
@@ -110,20 +108,16 @@ void explicit_schedule_shim::set_times_ms(std::vector<arb::time_type> t) {
     times = std::move(t);
 
     // Sort the times in ascending order if necessary
-    if (!std::is_sorted(times.begin(), times.end())) {
-        std::sort(times.begin(), times.end());
-    }
+    if (!std::is_sorted(times.begin(), times.end())) std::sort(times.begin(), times.end());
 
     // Assert that there are no negative times
     if (times.size()) {
         pyarb::assert_throw(is_nonneg()(times[0]),
-                "explicit time schedule cannot contain negative values");
+                            "explicit time schedule cannot contain negative values");
     }
 };
 
-std::vector<arb::time_type> explicit_schedule_shim::get_times_ms() const {
-    return times;
-}
+std::vector<arb::time_type> explicit_schedule_shim::get_times_ms() const { return times; }
 
 arb::schedule explicit_schedule_shim::schedule() const {
     return arb::explicit_schedule_from_milliseconds(times);
@@ -190,22 +184,28 @@ void register_schedules(py::module& m) {
         "Describes a regular schedule with multiples of dt within the interval [tstart, tstop).");
 
     regular_schedule
-        .def(py::init<const time_type&, const time_type&, std::optional<time_type>>(),
-            "tstart"_a, "dt"_a, "tstop"_a = py::none(),
-            "Construct a regular schedule with arguments:\n"
-            "  tstart: The delivery time of the first event in the sequence [ms].\n"
-            "  dt:     The interval between time points [ms].\n"
-            "  tstop:  No events delivered after this time [ms], None by default.")
+        .def(py::init<const time_type&, const time_type&, std::optional<time_type>, time_type>(),
+        "tstart"_a,
+        "dt"_a,
+        "tstop"_a = py::none(),
+        py::arg_v("shift", 0.0 * arb::units::ms, "0.0*arbor.units.ms"),
+             "Construct a regular schedule with arguments:\n"
+             "  tstart: The delivery time of the first event in the sequence [ms].\n"
+             "  dt:     The interval between time points [ms].\n"
+             "  tstop:  No events delivered after this time [ms], None by default."
+             "  shift:  Shift sequence by this time [ms], None by default.")
         .def(py::init<const time_type&>(),
             "dt"_a,
             "Construct a regular schedule, starting from t = 0 and never terminating, with arguments:\n"
             "  dt:     The interval between time points [ms].\n")
         .def_property("tstart", &regular_schedule_shim::get_tstart, &regular_schedule_shim::set_tstart,
-            "The delivery time of the first event in the sequence [ms].")
+                      "The delivery time of the first event in the sequence [ms].")
         .def_property("tstop", &regular_schedule_shim::get_tstop, &regular_schedule_shim::set_tstop,
-            "No events delivered after this time [ms].")
+                      "No events delivered after this time [ms].")
         .def_property("dt", &regular_schedule_shim::get_dt, &regular_schedule_shim::set_dt,
-            "The interval between time points [ms].")
+                      "The interval between time points [ms].")
+        .def_property("shift", &regular_schedule_shim::get_shift, &regular_schedule_shim::set_shift,
+                      "Offset for first time point [ms].")
         .def("events", &regular_schedule_shim::events,
             "A view of monotonically increasing time values in the half-open interval [t0, t1).")
         .def("__str__",  util::to_string<regular_schedule_shim>)
