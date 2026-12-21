@@ -29,7 +29,12 @@ Cable cell mechanisms
     The method for setting a parameter depends on its type.
     If global parameters change, we are effectively defining a new type
     of mechanism, so global parameter information is encoded in the
-    name.
+    name, written after a ``/`` following the base mechanism name, comma-
+    separated. This derivation is done automatically for you: a global
+    parameter given in the parameter dictionary (or set with
+    :py:meth:`mechanism.set`) is folded into a derived name, so
+    ``A.mechanism('pas', {'e': -45})`` is the same as
+    ``A.mechanism('pas/e=-45')``.
     Range parameters are set using a dictionary of name-value pairs or as kwargs.
 
     .. code-block:: Python
@@ -52,7 +57,11 @@ Cable cell mechanisms
         # written as keyword args.
         pas_3b = A.mechanism('pas/e=-45', g=0.1)
 
-        # This is equivalent to pas_3, using the set method to specify range parameters.
+        # The same again, with the global parameter given in the dictionary: it is
+        # folded into the derived name 'pas/e=-45' automatically.
+        pas_3c = A.mechanism('pas', {'e': -45, 'g': 0.1})
+
+        # This is equivalent to pas_3a and pas_3b, using the set method to specify a range parameter.
         pas_4 = A.mechanism('pas/e=-45')
         pas_4.set('g', 0.1)
 
@@ -69,7 +78,7 @@ Cable cell mechanisms
 
     .. method:: mechanism(name, params)
 
-        constructor for mechanism with *name* and range parameter overrides *params*,
+        constructor for mechanism with *name* and parameter overrides *params*,
         for example: ``arbor.mechanism(name='pas', params={'g': 0.01})``.
 
         :param name: name of mechanism.
@@ -139,7 +148,7 @@ Cable cell mechanisms
     .. method:: density(name, params)
         :noindex:
 
-        constructs :attr:`mech` with *name* and range parameter overrides *params*.
+        constructs :attr:`mech` with *name* and parameter overrides *params*.
         for example: ``arbor.density('pas', {'g': 0.01})``.
 
         :param name: name of mechanism.
@@ -158,7 +167,7 @@ Cable cell mechanisms
     .. method:: density(mech, params)
         :noindex:
 
-        constructs :attr:`mech` from *mech* and sets the range parameter overrides *params*.
+        constructs :attr:`mech` from *mech* and sets the parameter overrides *params*.
 
         :param mech: mechanism description.
         :type mech: :py:class:`mechanism`
@@ -185,7 +194,7 @@ Cable cell mechanisms
     .. method:: synapse(name, params)
         :noindex:
 
-        constructs :attr:`mech` with *name* and range parameter overrides *params*.
+        constructs :attr:`mech` with *name* and parameter overrides *params*.
         for example: ``arbor.synapse('expsyn', {'tau': 0.01})``.
 
         :param name: name of mechanism.
@@ -204,7 +213,7 @@ Cable cell mechanisms
     .. method:: synapse(mech, params)
         :noindex:
 
-        constructs :attr:`mech` from *mech* and sets the range parameter overrides *params*.
+        constructs :attr:`mech` from *mech* and sets the parameter overrides *params*.
 
         :param mech: mechanism description.
         :type mech: :py:class:`mechanism`
@@ -232,7 +241,7 @@ Cable cell mechanisms
     .. method:: junction(name, params)
         :noindex:
 
-        constructs :attr:`mech` with *name* and range parameter overrides *params*.
+        constructs :attr:`mech` with *name* and parameter overrides *params*.
         for example: ``arbor.junction('gj', {'g': 2})``.
 
         :param name: name of mechanism.
@@ -251,7 +260,7 @@ Cable cell mechanisms
     .. method:: junction(mech, params)
         :noindex:
 
-        constructs :attr:`mech` from *mech* and sets the range parameter overrides *params*.
+        constructs :attr:`mech` from *mech* and sets the parameter overrides *params*.
 
         :param mech: mechanism description.
         :type mech: :py:class:`mechanism`
@@ -291,7 +300,7 @@ Cable cell mechanisms
     .. method:: voltage_process(mech, params)
         :noindex:
 
-        constructs :attr:`mech` from *mech* and sets the range parameter overrides *params*.
+        constructs :attr:`mech` from *mech* and sets the parameter overrides *params*.
 
         :param mech: mechanism description.
         :type mech: :py:class:`mechanism`

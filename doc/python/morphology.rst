@@ -382,8 +382,8 @@ Cable cell morphology
 
        As above, and with ``with_index`` true, build a bounding-volume index
        over the placed segments that :py:meth:`closest` searches instead of
-       scanning every segment. The answers are the same either way; building the
-       index costs about as much as seven scans.
+       scanning every segment. The answers are the same either way; building
+       the index costs as much as answering a few dozen full-scan queries.
 
     .. py:method:: at(loc: location) -> location
 

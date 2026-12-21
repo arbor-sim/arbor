@@ -191,7 +191,7 @@ with the following parameters:
 
 * *Name*: ``"pas"``.
 * *Global parameter*: reversal potential ``e``, default ``-70 mV``.
-* *Range parameter*: conductance ``g``, default 0.``001 S⋅cm⁻²``.
+* *Range parameter*: conductance ``g``, default ``0.001 S⋅cm⁻²``.
 
 The following example mechanism descriptions for our passive mechanism show that
 parameters and ion species dependencies only need to be specified when they
@@ -199,8 +199,8 @@ differ from their defaults:
 
 * ``density("pas")``: the passive mechanism with default parameters.
 * ``density("pas/e=-80")``: derive a new passive mechanism with a non-default value for the global parameter.
-* ``density("pas", {{"g": 0.005}})``: passive mechanism with a new a non-default range parameter value.
-* ``density("pas/e=-80", {{"g": 0.005}})``: derive a new passive mechanism that overrides both
+* ``density("pas", {{"g", 0.005}})``: passive mechanism with a non-default range parameter value.
+* ``density("pas/e=-80", {{"g", 0.005}})``: passive mechanism with a derived name that overrides both the global and the range parameter.
 * ``density("pas", {{"e", -80}, {"g": 0.005}})``: for convenience evaluates to the same as before.
 
 Arbor does not allow two identical density mechanism to cover the same region on

@@ -108,12 +108,19 @@ catalogue) and parameter values for the mechanism that apply within a segment. A
 :cpp:type:`mechanism_desc` is effectively a wrapper around a name and a
 dictionary of parameter/value settings.
 
+Setting a *global* parameter (or an ion property) among the range parameters is
+allowed: such settings are folded into a derived mechanism name when the model
+is built, so :cpp:expr:`mechanism_desc("pas", {{"e", -80}})` gives the same
+mechanism as :cpp:expr:`mechanism_desc("pas/e=-80")`; see
+:ref:`derivation of mechanisms <mechanisms>`.
+
 .. cpp:class:: mechanism_desc
 
     .. cpp:function:: mechanism_desc(std::string name, flat_map<std::string, double> param = {})
 
         Construct from a name and an optional parameter list. Allows for
-        implicit conversion.
+        implicit conversion. Throws a ``cable_cell_error`` if *name* is
+        empty.
 
     .. cpp:function:: mechanism_desc& set(const std::string& key, double value)
 

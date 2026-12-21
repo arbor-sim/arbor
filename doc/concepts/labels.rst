@@ -702,6 +702,11 @@ Region expressions
 Inhomogeneous Expressions
 ~~~~~~~~~~~~~~~~~~~~~~~~~
 
+.. label:: (iexpr name:string)
+
+    Reference to a named inhomogeneous expression: evaluates the expression
+    defined by the ``iexpr-def`` of that name in the label dictionary.
+
 .. label:: (scalar value:real)
 
     A scalar of a given value.

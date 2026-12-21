@@ -74,10 +74,10 @@ will use from here on).
 
 .. code-block:: bash
 
-    Building catalogue 'cat' from mechanisms in /Users/hater/src/arbor/python/example/hh/mod
+    Building catalogue 'cat' from mechanisms in [...]/arbor/python/example/hh/mod
      * NMODL
        * hh02
-    Catalogue has been built and copied to /Users/hater/src/arbor/python/example/hh/cat-catalogue.so
+    Catalogue has been built and copied to [...]/arbor/python/example/hh/cat-catalogue.so
 
 and the file ``cat-catalogue.so`` should appear in your current directory. Next, modify the Python file
 like this:
