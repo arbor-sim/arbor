@@ -38,6 +38,8 @@ struct ARB_SYMBOL_VISIBLE region {
         return *this;
     }
 
+    region& operator=(region&&) = default;
+
     template <typename Impl,
               typename = std::enable_if_t<std::is_base_of<region_tag, std::decay_t<Impl>>::value>>
     region& operator=(Impl&& other) {

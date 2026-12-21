@@ -581,7 +581,7 @@ bool operator==(const lunique_& lhs, const lunique_& rhs) { return lhs.arg == rh
 // Restrict a locset on to a region: returns all locations in the locset that
 // are also in the region.
 struct lrestrict_: locset_tag {
-    explicit lrestrict_(const locset& l, const region& r): ls{l}, reg{r} {}
+    explicit lrestrict_(locset l, region r): ls{std::move(l)}, reg{std::move(r)} {}
     locset ls;
     region reg;
 };
