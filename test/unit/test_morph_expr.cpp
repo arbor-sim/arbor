@@ -74,6 +74,7 @@ TEST(locset, expr_repn) {
     auto bdy = ls::boundary(reg::tagged(1));
     auto prox = ls::proximal_translate(ls::terminal(), 100);
     auto dist = ls::distal_translate(ls::root(), 42);
+    auto uni = ls::unique(ls::location(2, 0));
 
     EXPECT_EQ(to_string(root), "(root)");
     EXPECT_EQ(to_string(term), "(terminal)");
@@ -83,6 +84,7 @@ TEST(locset, expr_repn) {
     EXPECT_EQ(to_string(bdy), "(boundary (tag 1))");
     EXPECT_EQ(to_string(prox), "(proximal-translate (terminal) 100)");
     EXPECT_EQ(to_string(dist), "(distal-translate (root) 42)");
+    EXPECT_EQ(to_string(uni), "(unique (location 2 0))");
 }
 
 TEST(locset, invalid_mlocation) {
@@ -395,6 +397,58 @@ TEST(locset, thingify) {
             SUCCEED();
         }
     }
+}
+
+TEST(locset, unique) {
+    using ll = mlocation_list;
+
+    // Segments are grouped into branches at forks and roots: a root segment 0,
+    // two segments forking off it (branches 1 and 2), and two more forking off
+    // branch 1's segment (branches 3 and 4).
+    segment_tree tree;
+    tree.append(mnpos, {0, 0, 0, 1}, {10, 0, 0, 1}, 1);
+    tree.append(0, {100, 0, 0, 1}, 1);
+    tree.append(0, {0, 10, 0, 1}, 2);
+    tree.append(1, {200, 0, 0, 1}, 3);
+    tree.append(1, {50, 50, 0, 1}, 4);
+    auto mp = mprovider(morphology(std::move(tree)));
+
+    // The proximal end of a child branch names the same point as the distal
+    // end of its parent; unique collapses such duplicates onto the (unique)
+    // distal representation, which support alone does not.
+    EXPECT_EQ(thingify(ls::support(sum(ls::location(1, 0), ls::location(0, 1))), mp),
+              (ll{{0, 1}, {1, 0}}));
+
+    EXPECT_EQ(thingify(ls::unique(sum(ls::location(1, 0), ls::location(0, 1))), mp),
+              (ll{{0, 1}}));
+
+    // Both children of a fork collapse onto the same point.
+    EXPECT_EQ(thingify(ls::unique(sum(ls::location(1, 0), ls::location(2, 0), ls::location(0, 1))), mp),
+              (ll{{0, 1}}));
+
+    // The boundary of a region that starts at child branches lists those
+    // points as (child, 0); unique rewrites them onto the parent's distal
+    // point, where support keeps both spellings.
+    EXPECT_EQ(thingify(ls::support(ls::boundary(reg::branch(1))), mp),
+              (ll{{1, 0}, {1, 1}}));
+
+    EXPECT_EQ(thingify(ls::unique(ls::boundary(reg::branch(1))), mp),
+              (ll{{0, 1}, {1, 1}}));
+
+    // The root is its own canonical form: (0, 0) is not collapsed onto a parent.
+    EXPECT_EQ(thingify(ls::unique(ls::location(0, 0)), mp), (ll{{0, 0}}));
+
+    // Points off the fork pass through unchanged.
+    EXPECT_EQ(thingify(ls::unique(ls::location(1, 0.5)), mp), (ll{{1, 0.5}}));
+
+    // Grandchildren of a fork collapse together onto their parent's tip.
+    EXPECT_EQ(thingify(ls::unique(sum(ls::location(3, 0), ls::location(4, 0))), mp),
+              (ll{{1, 1}}));
+    EXPECT_EQ(thingify(ls::unique(ls::location(3, 0)), mp), (ll{{1, 1}}));
+
+    // Evaluating the collapse twice changes nothing.
+    EXPECT_EQ(thingify(ls::unique(ls::unique(sum(ls::location(1, 0), ls::location(3, 0)))), mp),
+              thingify(ls::unique(sum(ls::location(1, 0), ls::location(3, 0))), mp));
 }
 
 TEST(region, thingify_simple_morphologies) {
@@ -1093,6 +1147,8 @@ TEST(locset, eq) {
         arb::ls::on_components(0.45, arb::reg::nil()),
         arb::ls::support(arb::ls::nil()),
         arb::ls::support(arb::ls::root()),
+        arb::ls::unique(arb::ls::nil()),
+        arb::ls::unique(arb::ls::root()),
         arb::ls::restrict_to(arb::ls::nil(),  arb::reg::all()),
         arb::ls::restrict_to(arb::ls::root(), arb::reg::all()),
         arb::ls::restrict_to(arb::ls::nil(),  arb::reg::nil()),
