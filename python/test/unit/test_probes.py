@@ -268,7 +268,9 @@ class TestAdexProbes(unittest.TestCase):
         for tag in ("Um", "Wa"):
             ms = sim.probe_metadata((0, tag))
             self.assertEqual(1, len(ms))
-            self.assertTrue(all(isinstance(i, A.adex_probe_metadata) for m in ms for i in m))
+            self.assertTrue(
+                all(isinstance(i, A.adex_probe_metadata) for m in ms for i in m)
+            )
 
     def test_probe_voltage(self):
         rec = adex_recipe()
