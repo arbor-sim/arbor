@@ -284,6 +284,7 @@ struct arg_vec_eval {
 
     std::any operator()(const std::vector<std::any>& args) {
         std::vector<std::variant<Args...>> vars;
+        vars.reserve(args.size());
         for (const auto& a: args) {
             vars.push_back(eval_cast_variant<std::variant<Args...>>(a).value());
         }

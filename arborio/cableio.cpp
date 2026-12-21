@@ -172,6 +172,7 @@ s_expr mksexp(const morphology& morph) {
         return s_expr{"branch"_symbol, {i, {(int)morph.branch_parent(i), slist_range(segments)}}};
     };
     std::vector<s_expr> branches;
+    branches.reserve(morph.num_branches());
     for (msize_t i = 0; i < morph.num_branches(); ++i) {
         branches.emplace_back(make_branch(i));
     }

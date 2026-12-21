@@ -436,6 +436,7 @@ ARB_ARBOR_API std::vector<mextent> components(const morphology& m, const mextent
     }
 
     std::vector<mextent> components;
+    components.reserve(component_cables.size());
     for (auto& cl: component_cables) {
         components.emplace_back(std::move(cl));
     }
