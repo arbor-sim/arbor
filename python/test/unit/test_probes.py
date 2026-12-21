@@ -224,3 +224,93 @@ class TestLifProbes(unittest.TestCase):
         )
         for d, _ in smp:
             np.testing.assert_allclose(d, exp)
+
+
+class adex_recipe(A.recipe):
+    def __init__(self):
+        A.recipe.__init__(self)
+
+    def num_cells(self):
+        return 1
+
+    def cell_kind(self, gid):
+        return A.cell_kind.adex
+
+    def global_properties(self, kind):
+        return None
+
+    def probes(self, gid):
+        return [
+            A.adex_probe_voltage("Um"),
+            A.adex_probe_adaption("Wa"),
+        ]
+
+    def cell_description(self, gid):
+        cell = A.adex_cell("src", "tgt")
+        cell.E_L = -42 * U.mV
+        cell.V_m = -23 * U.mV
+        cell.t_ref = 0.2 * U.ms
+        return cell
+
+
+class TestAdexProbes(unittest.TestCase):
+    # Sub-threshold variant of the AdEx cell model: the voltage relaxes toward
+    # E_L and the adaption variable w (probed in nA) grows toward a*(V - E_L).
+    # The cell group integrates with forward Euler (arbor/adex_cell_group.cpp),
+    # so the expected values depend on the run's dt; the spike and reset path is
+    # exercised by test/unit/test_adex_cell_group.cpp.
+    def test_probe_addr_metadata(self):
+        rec = adex_recipe()
+        sim = A.simulation(rec)
+        for tag in ("Um", "Wa"):
+            ms = sim.probe_metadata((0, tag))
+            self.assertEqual(1, len(ms))
+            self.assertTrue(all(isinstance(i, A.adex_probe_metadata) for m in ms for i in m))
+
+    def test_probe_voltage(self):
+        rec = adex_recipe()
+        sim = A.simulation(rec)
+        hdl = sim.sample(0, "Um", A.regular_schedule(0.1 * U.ms))
+        sim.run(1.0 * U.ms, 0.05 * U.ms)
+        smp = sim.samples(hdl)
+        self.assertEqual(1, len(smp))
+        exp = np.array(
+            [
+                [0.0, -23.00000000],
+                [0.1, -23.20481148],
+                [0.2, -23.40745188],
+                [0.3, -23.60794420],
+                [0.4, -23.80631116],
+                [0.5, -24.00257528],
+                [0.6, -24.19675881],
+                [0.7, -24.38888379],
+                [0.8, -24.57897200],
+                [0.9, -24.76704502],
+            ]
+        )
+        for d, _ in smp:
+            np.testing.assert_allclose(d, exp)
+
+    def test_probe_adaption(self):
+        rec = adex_recipe()
+        sim = A.simulation(rec)
+        hdl = sim.sample(0, "Wa", A.regular_schedule(0.1 * U.ms))
+        sim.run(1.0 * U.ms, 0.05 * U.ms)
+        smp = sim.samples(hdl)
+        self.assertEqual(1, len(smp))
+        exp = np.array(
+            [
+                [0.0, 0.0050000000],
+                [0.1, 0.0050491544],
+                [0.2, 0.0050977073],
+                [0.3, 0.0051456653],
+                [0.4, 0.0051930346],
+                [0.5, 0.0052398215],
+                [0.6, 0.0052860323],
+                [0.7, 0.0053316732],
+                [0.8, 0.0053767502],
+                [0.9, 0.0054212694],
+            ]
+        )
+        for d, _ in smp:
+            np.testing.assert_allclose(d, exp)
