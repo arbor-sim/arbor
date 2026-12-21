@@ -230,8 +230,8 @@ using version_tuple  = std::tuple<std::string>;
 // Define makers for defaultables, paintables, placeables
 #define ARBIO_DEFINE_ONE_ARG(name) arb::name make_##name(double val) { return arb::name(val);}
 #define ARBIO_DEFINE_ION_ARG(name) arb::name make_##name(const std::string& ion, double val) { return arb::name{ion, val};}
-#define ARBIO_DEFINE_IEXPR_ION_ARG(name) arb::name make_##name(const std::string& ion, double base, iexpr scale) { arb::name res; res.ion = ion; res.value = base; res.scale = scale; return res; }
-#define ARBIO_DEFINE_IEXPR_ARG(name) arb::name make_##name(double base, iexpr scale) { arb::name res; res.value = base; res.scale = scale; return res; }
+#define ARBIO_DEFINE_IEXPR_ION_ARG(name) arb::name make_##name(const std::string& ion, double base, iexpr scale) { arb::name res; res.ion = ion; res.value = base; res.scale = std::move(scale); return res; }
+#define ARBIO_DEFINE_IEXPR_ARG(name) arb::name make_##name(double base, iexpr scale) { arb::name res; res.value = base; res.scale = std::move(scale); return res; }
 
 ARB_PP_FOREACH(ARBIO_DEFINE_IEXPR_ARG, init_membrane_potential, temperature, axial_resistivity, membrane_capacitance)
 ARB_PP_FOREACH(ARBIO_DEFINE_IEXPR_ION_ARG, ion_diffusivity, init_int_concentration, init_ext_concentration, init_reversal_potential)

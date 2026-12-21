@@ -130,7 +130,7 @@ public:
 private:
     network_value(std::shared_ptr<network_value_impl> impl);
 
-    friend std::shared_ptr<network_value_impl> thingify(network_value v,
+    friend std::shared_ptr<network_value_impl> thingify(const network_value& v,
         const network_label_dict& dict);
 
     std::shared_ptr<network_value_impl> impl_;
@@ -250,7 +250,7 @@ public:
 private:
     network_selection(std::shared_ptr<network_selection_impl> impl);
 
-    friend std::shared_ptr<network_selection_impl> thingify(network_selection s,
+    friend std::shared_ptr<network_selection_impl> thingify(const network_selection& s,
         const network_label_dict& dict);
 
     friend class network_value;

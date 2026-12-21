@@ -114,7 +114,7 @@ struct mpi_context_impl {
 
     template <typename T>
     std::vector<T> gather(T value, int root) const {
-        return mpi::gather(value, root, comm_);
+        return mpi::gather(std::move(value), root, comm_);
     }
 
     std::vector<std::size_t> gather_all(std::size_t value) const {
@@ -267,7 +267,7 @@ struct remote_context_impl {
         return mpi_.send_recv_nonblocking(recv_count, recv_data, source_id, send_count, send_data, dest_id, tag);
     }
 
-    template <typename T> std::vector<T> gather(T value, int root) const { return mpi_.gather(value, root); }
+    template <typename T> std::vector<T> gather(T value, int root) const { return mpi_.gather(std::move(value), root); }
     std::string name() const { return "MPIRemote"; }
     int id() const { return mpi_.id(); }
     int size() const { return mpi_.size(); }

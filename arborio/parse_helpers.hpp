@@ -48,9 +48,9 @@ T conversion_cast(std::any arg) {
 
 template <typename T, typename Q, typename... Types>
 T conversion_cast(std::any arg) {
-    if (match<Q>(arg.type())) return T(eval_cast<Q>(arg));
+    if (match<Q>(arg.type())) return T(eval_cast<Q>(std::move(arg)));
 
-    return conversion_cast<T, Types...>(arg);
+    return conversion_cast<T, Types...>(std::move(arg));
 }
 
 // Test whether a list of arguments passed as a std::vector<std::any> can be converted

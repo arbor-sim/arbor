@@ -139,8 +139,8 @@ std::ostream& operator<<(std::ostream& o, const morphology_impl& m) {
 // morphology implementation
 //
 
-morphology::morphology(segment_tree m):
-    impl_(std::make_shared<const morphology_impl>(std::move(m)))
+morphology::morphology(const segment_tree& m):
+    impl_(std::make_shared<const morphology_impl>(m))
 {}
 
 morphology::morphology():

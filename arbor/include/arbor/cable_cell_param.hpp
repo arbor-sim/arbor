@@ -275,7 +275,7 @@ struct ARB_SYMBOL_VISIBLE mechanism_desc {
     mechanism_desc(const char* name): name_(name) {
         if (name_.empty()) throw cable_cell_error("mechanism_desc: null name");
     }
-    mechanism_desc(const char* name, std::unordered_map<std::string, double> param):
+    mechanism_desc(const char* name, const std::unordered_map<std::string, double>& param):
         name_(name) {
         if (name_.empty()) throw cable_cell_error("mechanism_desc: null name");
         for (const auto& [k, v]: param) set(k, v);
@@ -284,7 +284,7 @@ struct ARB_SYMBOL_VISIBLE mechanism_desc {
         name_(name), param_(std::move(param)) {
         if (name_.empty()) throw cable_cell_error("mechanism_desc: null name");
     }
-    mechanism_desc(std::string name, std::unordered_map<std::string, double> param):
+    mechanism_desc(std::string name, const std::unordered_map<std::string, double>& param):
         name_(std::move(name)) {
         if (name_.empty()) throw cable_cell_error("mechanism_desc: null name");
         for (const auto& [k, v]: param) set(k, v);

@@ -76,7 +76,7 @@ struct serializer {
     void begin_read_array(const serdes_key_type& k) { wrapped->begin_read_array(k); }
     void end_read_array() { wrapped->end_read_array(); }
 
-    void write(const serdes_key_type& k, std::string v) { wrapped->write(k, v); }
+    void write(const serdes_key_type& k, std::string v) { wrapped->write(k, std::move(v)); }
     void write(const serdes_key_type& k, double v) { wrapped->write(k, v); }
     void write(const serdes_key_type& k, long long v) { wrapped->write(k, v); }
     void write(const serdes_key_type& k, unsigned long long v) { wrapped->write(k, v); };
