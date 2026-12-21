@@ -19,25 +19,13 @@ the `Github repository <https://github.com/arbor-sim/arbor>`_:
 
 .. code-block:: bash
 
-    git clone https://github.com/arbor-sim/arbor.git --recurse-submodules
+    git clone https://github.com/arbor-sim/arbor.git
 
-We recommend using a recursive checkout, because Arbor uses Git submodules for some
-of its library dependencies.
-The CMake configuration attempts to detect if a required submodule is available, and
-will print a helpful warning
-or error message if not, but it is up to the user to ensure that all required
-submodules are downloaded.
-
-The Git submodules can be updated, or initialized in a project that didn't use a
-recursive checkout:
-
-.. code-block:: bash
-
-    git submodule update --init --recursive
+Arbor has no vendored or bundled dependencies: CMake downloads anything it needs
+at configure time, so a plain checkout is all you need.
 
 You can also point your browser to Arbor's
 `Github page <https://github.com/arbor-sim/arbor>`_ and download a zip file.
-If you use the zip file, then don't forget to run Git submodule update manually.
 
 .. _install_requirements:
 
@@ -58,17 +46,25 @@ Note, that while we consider these to be our minimally supported versions, Arbor
 might still compile and work fine using older versions. We will, however, not
 offer much support for these versions, nor will we fix issues specific to them.
 
+In addition, configuring Arbor requires ``git``, as CMake downloads the
+third-party sources marked ``CPM`` in the table above on demand. Generating
+the version header requires ``bash``, which on Windows has to be installed
+explicitly (e.g. via Git for Windows). Building with Clang on macOS uses
+Homebrew's LLVM for the C++ standard library (``brew install llvm``). The
+HTML documentation additionally needs Sphinx and the Python module
+``svgwrite``; see ``doc/requirements.txt``.
+
 Minimum requirements
 --------------------
 
-Arbor can be configured with various features, which may introduce additional dependencies. The non distributed (i.e. no MPI) version of Arbor can be compiled on Linux or OS X systems with very few tools. In the table above the blank lines in the "Build option/target" column reflect the minimum you need, provided you have obtained a copy of Arbor which includes the git submodules.
+Arbor can be configured with various features, which may introduce additional dependencies. The non distributed (i.e. no MPI) version of Arbor can be compiled on Linux or OS X systems with very few tools. In the table above the blank lines in the "Build option/target" column reflect the minimum you need.
 
 .. _install-compilers:
 
 Compilers
 ~~~~~~~~~
 
-Arbor requires a C++ compiler that fully supports C++17.
+Arbor requires a C++ compiler that fully supports C++20.
 We recommend using GCC or Clang, for which Arbor has been tested and optimised, see notes in the above table.
 
 .. _note_CC:
@@ -126,7 +122,7 @@ Optional requirements
 GPU support
 ~~~~~~~~~~~
 
-Arbor has full support for NVIDIA GPUs, for which the NVIDIA CUDA toolkit version 11 is required.
+Arbor has full support for NVIDIA GPUs, for which the NVIDIA CUDA toolkit version 12 or later is required.
 And support for AMD GPUs when compiled with hipcc (ROCm), on CDNA (gfx9xx) and RDNA (gfx10xx/gfx11xx) GPUs.
 
 Distributed
@@ -136,10 +132,18 @@ Arbor uses MPI to run on HPC cluster systems.
 Arbor has been tested on MVAPICH2, OpenMPI, Cray MPI, and IBM MPI.
 More information on building with MPI is in the `HPC cluster section <cluster_>`_.
 
+Thread pinning
+~~~~~~~~~~~~~~
+
+Arbor can pin threads to cores via `HWLOC <https://www.open-mpi.org/projects/hwloc/>`_.
+If HWLOC is found at configuration time it is used automatically; setting the
+``ARB_USE_HWLOC`` option to ``ON`` makes it a required dependency instead, and
+configuration will fail if it cannot be found.
+
 Python
 ~~~~~~
 
-Arbor has a Python frontend, for which a minimum of Python 3.9 is required. In
+Arbor has a Python frontend, for which a minimum of Python 3.10 is required. In
 addition, `numpy` is a runtime requirement for the Python package. In order to
 use MPI in combination with the python frontend the `mpi4py
 <https://mpi4py.readthedocs.io/en/stable/install.html#>`_ Python package is
@@ -164,10 +168,9 @@ Documentation
 ~~~~~~~~~~~~~~
 
 To build a local copy of the html documentation that you are reading now, you
-will need to install `Sphinx <http://www.sphinx-doc.org/en/master/>`_.
-
-.. _install-downloading:
-
+will need to install `Sphinx <http://www.sphinx-doc.org/en/master/>`_. The
+documentation targets are configured by default;
+``-DBUILD_DOCUMENTATION=OFF`` excludes them.
 
 .. _building:
 
@@ -184,7 +187,7 @@ For more detailed build configuration options, see the `quick start <quickstart_
 .. code-block:: bash
 
     # 1) Clone.
-    git clone https://github.com/arbor-sim/arbor.git --recurse-submodules
+    git clone https://github.com/arbor-sim/arbor.git
     cd arbor
 
     # Make a path for building
@@ -242,12 +245,12 @@ CMake parameters and flags, follow links to the more detailed descriptions below
 
         cmake -DARB_VECTORIZE=ON -DARB_ARCH=haswell
 
-.. topic:: `Release <buildtarget_>`_ mode with `explicit vectorization <install-vectorize_>`_, targeting the `Broadwell architecture <install-vectorize_>`_, with support for `Nvidia GPUs <install-gpu_>`_, and building with `GCC 9 <install-compilers_>`_.
+.. topic:: `Release <buildtarget_>`_ mode with `explicit vectorization <install-vectorize_>`_, targeting the `Broadwell architecture <install-vectorize_>`_, with support for `Nvidia GPUs <install-gpu_>`_, and building with `GCC 14 <install-compilers_>`_.
 
     .. code-block:: bash
 
-        export CC=gcc-9
-        export CXX=g++-9
+        export CC=gcc-14
+        export CXX=g++-14
         cmake -DARB_VECTORIZE=ON -DARB_ARCH=broadwell -DARB_GPU=cuda
 
 .. topic:: `Release <buildtarget_>`_ mode with `explicit vectorization <install-vectorize_>`_, targeting the `Broadwell architecture <install-vectorize_>`_, with support for `AMD GPUs <install-gpu_>`_, and building with `hipcc <install-compilers_>`_.
@@ -283,6 +286,9 @@ with ``-g -O0`` flags), use the ``CMAKE_BUILD_TYPE`` CMake parameter.
 .. code-block:: bash
 
     cmake -DCMAKE_BUILD_TYPE={debug,release}
+
+Tests and benchmarks are configured by default; pass ``-DBUILD_TESTING=OFF``
+to skip them.
 
 ..  _install-architecture:
 
@@ -326,6 +332,11 @@ and `ARM options <https://gcc.gnu.org/onlinedocs/gcc/ARM-Options.html>`_.
      # IBM Power8
      cmake -DARB_ARCH=power8
 
+Additional compiler flags for all code that will run on the target
+architecture can be passed with ``ARB_CXX_FLAGS_TARGET``. These are recorded
+in the installed CMake targets, so that downstream projects compile against
+the same architecture.
+
 ..  _install-vectorize:
 
 Vectorization
@@ -343,7 +354,8 @@ for the architecture, enabling ``ARB_VECTORIZE`` will lead to a compilation erro
 With this flag set, the library will use architecture-specific vectorization intrinsics
 to implement these kernels. Arbor currently has vectorization support for x86 architectures
 with AVX, AVX2 or AVX512 ISA extensions; and for AArch64 ARM architectures with NEON and SVE
-(first available on ARMv8-A).
+(first available on ARMv8-A). For SVE targets, the vector length used for code generation is
+detected during configuration; set ``ARB_SVE_WIDTH`` (in bits) to choose it explicitly.
 
 .. note::
   Note that on x86-64 platforms compilation will fail if you enable vectorization, but the CPU or ``-DARB_ARCH`` does not support any form of AVX.
@@ -363,7 +375,7 @@ as well as specify the chosen GPU compiler.
 
 **NVIDIA GPUs**:
 
-Arbor supports NVIDIA GPUs using CUDA. Compiling Arbor for NVIDIA GPUs requires the CUDA Toolkit.
+Arbor supports NVIDIA GPUs using CUDA. Compiling Arbor for NVIDIA GPUs requires the CUDA Toolkit, version 12 or later.
 
 .. code-block:: bash
 
@@ -373,10 +385,14 @@ Arbor supports NVIDIA GPUs using CUDA. Compiling Arbor for NVIDIA GPUs requires 
 
     cmake -DARB_GPU=cuda-clang
 
-Arbor is built for all supported NVIDIA GPUs and the available GPU will be used at runtime.
+By default Arbor is built for the CUDA architectures given by
+``CMAKE_CUDA_ARCHITECTURES``, which is initialised to compute capability 70, 80
+and 90 (Volta, Ampere and Hopper); set it to a semicolon-separated list, e.g.
+``-DCMAKE_CUDA_ARCHITECTURES="80;90"``, to build only for the architectures you
+need. The available GPU will be used at runtime.
 
 Depending on the configuration of the system where Arbor is being built, the
-C++ compiler may not be able to find the ``cuda.h`` header when building for NIDIA GPUs.
+C++ compiler may not be able to find the ``cuda.h`` header when building for NVIDIA GPUs.
 The easiest workaround is to add the path to the include directory containing the header to the
 ``CPATH`` environment variable before configuring and building Arbor, for
 example:
@@ -385,6 +401,12 @@ example:
 
     export CPATH="/opt/cuda/include:$CPATH"
     cmake -DARB_GPU=cuda
+
+**Random numbers on the GPU**:
+
+Set ``ARB_USE_GPU_RNG=ON`` to have random numbers generated on the GPU instead
+of the host. This is supported only for the ``cuda`` backend, and the numbers
+produced are not bitwise equal to those generated by the CPU backend.
 
 
 **HIP GPUs**:
@@ -401,11 +423,11 @@ Arbor has experimental support for AMD GPUs using HIP. The only compiler current
     export CXX=hipcc
     cmake -DARB_GPU=hip
 
-Arbor is built for all supported AMD GPUs and the available GPU will be used at runtime.
+AMD GPUs are built for the architectures listed in ``ARB_HIP_ARCHITECTURES``,
+which defaults to ``gfx90a``; the available GPU will be used at runtime.
 
 .. Note::
-    Arbor supports and has been tested on Pascal (P100) and Volta (V100) NVIDIA GPUs,
-    as well as Mi50 and Mi60 AMD GPUs.
+    Arbor supports and has been tested on Ampere (A100) and Hopper (H100) NVIDIA GPUs.
 
 
 .. _install-python:
@@ -439,7 +461,7 @@ use ``ARB_PYTHON_LIB_PATH`` to specify the location where the Python module is t
 
 .. code-block:: bash
 
-    cmake .. -DARB_WITH_PYTHON=on -DARB_PYTHON_PATH_LIB=/custom/path
+    cmake .. -DARB_WITH_PYTHON=on -DARB_PYTHON_LIB_PATH=/custom/path
 
 .. note::
     The location of libraries under a prefix in only guaranteed to be standard for Python's global library location.
@@ -465,7 +487,7 @@ use ``ARB_PYTHON_LIB_PATH`` to specify the location where the Python module is t
     pip install numpy
 
     # Obtain arbor
-    git clone --recursive git@github.com:arbor-sim/arbor.git
+    git clone git@github.com:arbor-sim/arbor.git
 
     # Manually set the prefix under which the python package will be installed.
     # In this case, the first directory found by querying Python's list of site-package directories.
@@ -505,6 +527,28 @@ variable before configuring and building Arbor:
 
     $ cmake -DARB_WITH_PYTHON=ON -DARB_WITH_MPI=ON
 
+Type stubs
+~~~~~~~~~~
+
+Python type stubs (``pyi`` files) for the :py:mod:`arbor` module are generated
+with `pybind11-stubgen <https://pypi.org/project/pybind11-stubgen/>`_, so that
+editors and type checkers can see Arbor's classes, methods and signatures.
+Stub generation is an opt-out dependency: it is on whenever
+``ARB_WITH_PYTHON=ON``, controlled by the ``ARB_BUILD_PYTHON_STUBS`` CMake
+option, and it requires ``pybind11-stubgen`` to be on the ``PATH``
+(``pip install pybind11-stubgen``). ``pip`` builds install the program
+automatically as part of the build.
+
+To skip stub generation with ``pip``:
+
+.. code-block:: bash
+
+    CMAKE_ARGS="-DARB_BUILD_PYTHON_STUBS=OFF" pip install ./arbor
+
+To skip it in a CMake build, configure with ``-DARB_BUILD_PYTHON_STUBS=OFF``;
+if the option is on but ``pybind11-stubgen`` cannot be found, configuration
+will stop with an error.
+
 Run the Python tests
 ~~~~~~~~~~~~~~~~~~~~
 
@@ -536,7 +580,7 @@ against this library in addition to the main Arbor library. For example:
 
 .. code-block:: bash
 
-    g++ -std=c++17 -pthread mycode.cpp -larborio -larbor -lxml2
+    g++ -std=c++20 -pthread mycode.cpp -larborio -larbor -lxml2
 
 For projects using CMake, Arbor NeuroML support can be required with the
 component ``neuroml``. The corresponding CMake library target is ``arbor::arborio``.
@@ -570,8 +614,12 @@ Installation
 Arbor can be installed with ``make install`` after configuration. The
 installation comprises:
 
-- The static libraries ``libarbor.a`` and ``libarborenv.a``.
-- Public header files.
+- The libraries ``libarbor``, ``libarborenv`` and ``libarborio`` (static by
+  default; pass ``-DBUILD_SHARED_LIBS=ON`` to build shared libraries).
+- Public header files, CMake package files, and the support files for
+  external mechanism catalogues; applications can locate the installation
+  with ``find_package(arbor)``, using the component ``neuroml`` to pull in
+  ``arborio``.
 - The ``modcc`` NMODL compiler if built.
 - The python module if built.
 - The HTML documentation if built.
@@ -704,8 +752,8 @@ options should be correct on JSC systems like JUWELS and JUPITER. Alternatively,
 the ParaStation MPI can be used, likewise available as a module.
 
 
-Cray systems
-------------
+Cray systems (outdated)
+-----------------------
 
 The compiler used by the MPI wrappers is set using a "programming environment"
 module. The first thing to do is change this module, which by default is set to
@@ -714,8 +762,8 @@ example, to use the GCC compilers, select the GNU programming environment:
 
 .. note::
 
-   While the specific versions mentioned here may be outdated, the general workflow
-   is still correct.
+   While the specific versions mentioned here may be outdated, the general
+   workflow is still correct. Please use as a template for your system only.
 
 .. code-block:: bash
 
@@ -978,22 +1026,6 @@ and have to be turned on by setting the ``ARB_WITH_ASSERTIONS`` CMake option:
     `bug report <https://github.com/arbor-sim/arbor/issues>`_ you send to the Arbor developers!
 
 
-CMake Git submodule warnings
-----------------------------
-
-When running CMake, warnings like the following indicate that the Git submodules
-need to be `updated <install-downloading_>`_.
-
-.. code-block:: none
-
-    The Git submodule for rtdtheme is not available.
-    To check out all submodules use the following commands:
-        git submodule init
-        git submodule update
-    Or download submodules recursively when checking out:
-        git clone --recurse-submodules https://github.com/arbor-sim/arbor.git
-
-
 Build in conda virtual environment using miniconda
 ==================================================
 
@@ -1009,7 +1041,7 @@ If you hope to install Arbor from source in a virtual environment in order not t
     cd ~/miniconda3/envs/arbor_test/
     mkdir src
     cd src
-    git clone https://github.com/arbor-sim/arbor.git --recurse-submodules
+    git clone https://github.com/arbor-sim/arbor.git
 
     #install python and numpy in this environment
     conda install python=3.12.2
@@ -1019,7 +1051,7 @@ If you hope to install Arbor from source in a virtual environment in order not t
     cd arbor
     mkdir build
     cd build
-    cmake .. -GNinja -DCMAKE_CXX_COMPILER=$(which g++) -DCMAKE_C_COMPILER=$(which gcc) -DARB_WITH_PYTHON=ON -DARB_VECTORIZE=ON -DPython3_EXECUTABLE=$(which python3) -DARB_USE_BUNDLED_LIBS=ON
+    cmake .. -GNinja -DCMAKE_CXX_COMPILER=$(which g++) -DCMAKE_C_COMPILER=$(which gcc) -DARB_WITH_PYTHON=ON -DARB_VECTORIZE=ON -DPython3_EXECUTABLE=$(which python3)
 
     #activate ninja to install
     ninja
@@ -1039,7 +1071,7 @@ If you hope to install Arbor from source in a virtual environment in order not t
     #go to any working directory to try if you successfully installed arbor, by starting python and importing arbor.
     #one thing to add here could be testing for the version, i.e.,
     python -c 'import arbor; print(arbor.__version__)'
-    #should work without errors and print something like 0.91-dev.
+    #should work without errors and print something like 0.13.0-dev.
 
 
     #then deactivate the environment if no more actions are planned. In the future, always first activate the virtual environment with and then use arbor in this environment with:
