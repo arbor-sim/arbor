@@ -1207,13 +1207,14 @@ void register_cells(py::module& m) {
         .def("set_property",
              [](arb::decor& d,
                 optional<U::quantity> Vm, optional<U::quantity> cm,
-                optional<U::quantity> rL, optional<U::quantity> tempK) {
+                optional<U::quantity> rL, optional<U::quantity> tempK) -> auto& {
                  if (Vm) d.set_default(arb::init_membrane_potential{*Vm});
                  if (cm) d.set_default(arb::membrane_capacitance{*cm});
                  if (rL) d.set_default(arb::axial_resistivity{*rL});
                  if (tempK) d.set_default(arb::temperature{*tempK});
                  return d;
              },
+             py::return_value_policy::reference_internal,
              py::kw_only(), "Vm"_a=py::none(), "cm"_a=py::none(), "rL"_a=py::none(), "tempK"_a=py::none(),
              "Set default values for cable and cell properties:\n"
              " * Vm:    initial membrane voltage [mV].\n"
