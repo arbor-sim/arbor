@@ -590,7 +590,7 @@ region.
 
       Returns the index of the CV representing the parent of the CV at index ``idx``.
 
-   .. py:attribute:: int num_cv
+   .. py:attribute:: num_cv
 
       Returns the total number of CVs on the cell.
 
@@ -616,6 +616,20 @@ region.
    :param str integrate_along: Either "area" or "length". Decides whether the proportion of a
        CV is measured according to the area or length of the CV.
    :rtype: list[int, float]
+
+.. py:class:: morphology_provider(morphology, labels)
+
+   Wraps a :class:`morphology` (with an optional :class:`label_dict`) so that
+   locset and region expressions can be evaluated against it. Labels named in
+   the dictionary may be used inside the expressions.
+
+   .. py:method:: reify_locset(locset)
+
+      Turn a locset s-expression into a list of :class:`location` objects.
+
+   .. py:method:: reify_region(region)
+
+      Turn a region s-expression into an ``extent`` (a collection of regions).
 
 .. _pyswc:
 

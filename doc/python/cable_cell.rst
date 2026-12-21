@@ -81,7 +81,10 @@ Cable cells
     properties of an ionic species.
 
 
-.. py:class:: cable_cell_global_properties
+.. py:class:: cable_global_properties
+
+   Bound name of the C++ ``arb::cable_cell_global_properties``; the Python class is
+   ``arbor.cable_global_properties``.
 
    .. property:: catalogue
 
@@ -133,6 +136,36 @@ Cable cells
     .. property:: axial_resistivity
 
     Set the default value for the membrane axial resisitivity. (``Ω·cm``)
+
+.. py:class:: ion_settings
+
+   The global default properties of one ion species, as reported by the
+   :attr:`cable_global_properties.ions` mapping; all members are read-only.
+
+   .. py:attribute:: charge
+
+      Valence of the ion species.
+
+   .. py:attribute:: internal_concentration
+
+      Default internal concentration (mM), or ``None``.
+
+   .. py:attribute:: external_concentration
+
+      Default external concentration (mM), or ``None``.
+
+   .. py:attribute:: diffusivity
+
+      Default diffusivity (m²/s), or ``None``.
+
+   .. py:attribute:: reversal_potential
+
+      Default reversal potential (mV), or ``None``.
+
+   .. py:attribute:: reversal_potential_method
+
+      Name of the mechanism computing the reversal potential, ``"const"`` by
+      default.
 
 
 For convenience, ``neuron_cable_properties`` is a predefined value that holds

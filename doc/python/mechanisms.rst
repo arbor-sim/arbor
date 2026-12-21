@@ -258,6 +258,49 @@ Cable cell mechanisms
         :param params: A dictionary of parameter values, with parameter name as key.
         :type params: dict[str, float]
 
+.. py:class:: voltage_process
+
+   When :ref:`decorating <cablecell-decoration>` a cable cell, a
+   :py:class:`voltage_process` wraps a :py:class:`mechanism` declared with the
+   NMODL ``VOLTAGE_PROCESS`` kind (see :ref:`formatnmodl`), which writes the
+   membrane voltage directly during the voltage update. Paint it on a region
+   with ``decor.paint(region, process)``.
+
+   Only one voltage process may act on a single cable location.
+
+    .. py:attribute:: mech
+        :type: mechanism
+
+        The underlying mechanism (read-only).
+
+    .. method:: voltage_process(name)
+
+        constructs :attr:`mech` with *name* and default parameters.
+
+        :param name: name of mechanism.
+        :type name: str
+
+    .. method:: voltage_process(mech)
+        :noindex:
+
+        constructs :attr:`mech` from *mech*.
+
+        :param mech: mechanism description.
+        :type mech: :py:class:`mechanism`
+
+    .. method:: voltage_process(mech, params)
+        :noindex:
+
+        constructs :attr:`mech` from *mech* and sets the range parameter overrides *params*.
+
+        :param mech: mechanism description.
+        :type mech: :py:class:`mechanism`
+        :param params: A dictionary of parameter values, with parameter name as key.
+        :type params: dict[str, float]
+
+    Range parameters can also be read and set with the index operator,
+    e.g. ``process["g"] = 0.5``.
+
 .. py:class:: mechanism_info
 
     Meta data about the fields and ion dependencies of a mechanism.
@@ -453,7 +496,7 @@ Mechanism catalogues
         :return: mechanism metadata
         :rtype: :class:`mechanism_info`
 
-    .. py:method:: __iter___()
+    .. py:method:: __iter__()
 
         Return a list of names of all the mechanisms in the catalogue.
 

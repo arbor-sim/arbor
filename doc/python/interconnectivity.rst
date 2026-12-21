@@ -105,6 +105,31 @@ Interconnectivity
 
         The unit-less weight of the gap junction connection.
 
+.. class:: external_connection
+
+    A connection between Arbor and an external simulation, as returned by
+    :meth:`arbor.recipe.external_connections_on` when co-simulating.
+    The source lies in the external simulation; the destination is local to
+    Arbor.
+
+    .. attribute:: source
+
+        The source end point: a :class:`arbor.cell_remote_label` (a remote
+        gid and index).
+
+    .. attribute:: dest
+
+        The destination end point: an :class:`arbor.cell_local_label` naming
+        the target on a local cell.
+
+    .. attribute:: weight
+
+        The weight of the connection.
+
+    .. attribute:: delay
+
+        The delay of the connection [ms].
+
 .. class:: threshold_detector
 
     A threshold detector, generates a spike when voltage crosses a threshold. Can be used as source endpoint for an

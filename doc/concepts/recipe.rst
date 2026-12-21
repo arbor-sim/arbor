@@ -100,7 +100,8 @@ The steps of building a simulation from a recipe are:
     the cells assigned to it to build a cost model.
     The ranks then coordinate to redistribute cells over MPI ranks so that
     each rank has a balanced workload. Finally, each rank groups its local
-    cells into :cpp:type:`arb::cell_group` s that balance the work over threads (and
+    cells into groups (described publicly by
+    :cpp:class:`arb::group_description`) that balance the work over threads (and
     GPU accelerators, if available).
 
 .. topic:: 2. Model building

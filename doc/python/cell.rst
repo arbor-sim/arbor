@@ -136,6 +136,38 @@ The types defined below are used as identifiers for cells and members of cell-lo
             cmem.gid = 1
             cmem.index = 42
 
+.. class:: cell_address
+
+    The identifier of a probe: a cell :attr:`gid` together with the probe
+    :attr:`tag`. A ``(gid, tag)`` tuple is implicitly converted where a
+    ``cell_address`` is expected, for example in ``simulation.sample`` and
+    ``simulation.get_probe_metadata``.
+
+    .. attribute:: gid
+
+        The global identifier of the cell (read-only).
+
+    .. attribute:: tag
+
+        The tag of the probe on the cell (read-only).
+
+.. class:: cell_remote_label
+
+    For remote identification of an item on a cell of an external
+    simulation; used as the source endpoint of an
+    :class:`arbor.external_connection` in a co-simulation.
+
+    .. attribute:: gid
+
+        The remote identifier of the cell.
+
+    .. attribute:: index
+
+        An index uniquely addressing an item on the remote cell.
+
+    A ``(gid, index)`` tuple is implicitly converted where a
+    ``cell_remote_label`` is expected.
+
 .. class:: cell_kind
 
     Enumeration used to identify the cell kind, used by the model to group equal kinds in the same cell group.

@@ -245,7 +245,7 @@ Point process state variable
 
    **Metadata**:
 
-    .. py:class:: cable_point_probe_info
+    .. py:class:: cable_probe_point_info
 
        .. py:attribute:: target
 
@@ -268,7 +268,7 @@ Point process state variable
    The value of the state variable ``state`` in the point process ``mechanism``
    at each of the targets where that mechanism is defined.
 
-   **Metadata**: a list of :class:`cable_point_probe_info` values, one for each matching
+   **Metadata**: a list of :class:`cable_probe_point_info` values, one for each matching
    target.
 
 Ionic internal concentration
