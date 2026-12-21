@@ -367,7 +367,7 @@ void register_cells(py::module& m) {
             "Leak conductivity [uS].")
         .def_readwrite("tau", &arb::adex_cell::tau,
             "Adaption decay time [ms].")
-        .def_readwrite("w", &arb::adex_cell::tau,
+        .def_readwrite("w", &arb::adex_cell::w,
             "Adaption variable [nA].")
         .def_readwrite("b", &arb::adex_cell::b,
             "Adaption variable increase on spike [nA].")
