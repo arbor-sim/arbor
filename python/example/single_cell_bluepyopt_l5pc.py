@@ -96,8 +96,7 @@ sim = A.simulation(recipe)
 # Instruct the simulation to record the spikes and sample the probe
 sim.record(A.spike_recording.local)
 
-probe_id = A.cell_member(0, "Um")
-handle = sim.sample(probe_id, A.regular_schedule(0.02 * U.ms))
+handle = sim.sample((0, "Um"), A.regular_schedule(0.02 * U.ms))
 
 # (8) Run the simulation
 sim.run(tfinal=600 * U.ms, dt=0.025 * U.ms)

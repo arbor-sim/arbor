@@ -248,10 +248,11 @@ where ``defaultable`` is one of
 - :cpp:expr:`init_ext_concentration` Initial external concentration [mM].
 - :cpp:expr:`ion_diffusivity` Diffusivity [m²/s]
 - :cpp:expr:`init_reversal_potential` Initial reversal potential [mV].
+- :cpp:expr:`ion_reversal_potential_method` Method for computing the reversal potential of an ion species.
 
 in short
   
-.. cpp:type:: defaultable = std::variant<init_membrane_potential, temperature, axial_resistivity, membrane_capacitance, init_int_concentration, init_ext_concentration, ion_diffusivity, init_reversal_potential>
+.. cpp:type:: defaultable = std::variant<init_membrane_potential, temperature, axial_resistivity, membrane_capacitance, init_int_concentration, init_ext_concentration, ion_diffusivity, init_reversal_potential, ion_reversal_potential_method>
               
 see below for more details.
 

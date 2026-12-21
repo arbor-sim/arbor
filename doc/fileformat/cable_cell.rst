@@ -71,7 +71,9 @@ Any  definition of a locset, region, or iexpr can be stored in a label dictionar
 .. label:: (label-dict [...def:region-def/locset-def/iexpr-def])
 
    This describes a label dictionary of zero or more region, locset, and iexpr definitons.
-   For example:
+   The order of the definitions is irrelevant for parsing; the writer emits them grouped by
+   kind (iexpr, then region, then locset), each group in reverse of the order in the
+   dictionary. For example:
 
    .. code:: lisp
 
@@ -105,43 +107,60 @@ of the cell):
    ion initial internal concentration,   --,             ✓,             ✓
    ion initial external concentration,   --,             ✓,             ✓
    ion initial reversal potential,       --,             ✓,             ✓
+   ion diffusivity,                      --,             ✓,             ✓
    ion reversal potential method,        --,            --,             ✓
    density mechanism,                    --,             ✓,            --
    scaled-mechanism (density),           --,             ✓,            --
-   point mechanism,                      ✓,             --,            --
+   synapse,                              ✓,             --,            --
    junction mechanism,                   ✓,             --,            --
    current clamp,                        ✓,             --,            --
    threshold detector,                   ✓,             --,            --
 
 The various properties and dynamics of the decor are described as follows:
 
-.. label:: (membrane-potential val:real)
+The physical properties below carry, besides the value ``val``, a scaling expression
+``ex`` of type :ref:`iexpr <labels-iexpr>`: at each point of the cell the property
+evaluates to ``val`` multiplied by the value of ``ex`` at that point. For a spatially
+uniform value use the constant expression ``(scalar 1)``.
 
-   This describes an *initial membrane potential* object with value ``val`` (unit mV).
+.. label:: (membrane-potential val:real ex:iexpr)
 
-.. label:: (axial-resistivity val:real)
+   This describes an *initial membrane potential* object with value ``val`` (unit mV)
+   scaled by ``ex``.
 
-   This describes an *axial resistivity* object with value ``val`` (unit Ω·cm).
+.. label:: (axial-resistivity val:real ex:iexpr)
 
-.. label:: (temperature-kelvin val:real)
+   This describes an *axial resistivity* object with value ``val`` (unit Ω·cm)
+   scaled by ``ex``.
 
-   This describes a *temperature* object with value ``val`` (unit K).
+.. label:: (temperature-kelvin val:real ex:iexpr)
 
-.. label:: (membrane-capacitance val:real)
+   This describes a *temperature* object with value ``val`` (unit K) scaled by ``ex``.
 
-   This describes a *membrane capacitance* object with value ``val`` (unit F/m²).
+.. label:: (membrane-capacitance val:real ex:iexpr)
 
-.. label:: (ion-internal-concentration ion:string val:real)
+   This describes a *membrane capacitance* object with value ``val`` (unit F/m²)
+   scaled by ``ex``.
 
-   This describes an *initial internal concentration* object for ion ``ion`` with value ``val`` (unit mM).
+.. label:: (ion-internal-concentration ion:string val:real ex:iexpr)
 
-.. label:: (ion-external-concentration ion:string val:real)
+   This describes an *initial internal concentration* object for ion ``ion`` with value
+   ``val`` (unit mM) scaled by ``ex``.
 
-   This describes an *initial external concentration* object for ion ``ion`` with value ``val`` (unit mM).
+.. label:: (ion-external-concentration ion:string val:real ex:iexpr)
 
-.. label:: (ion-reversal-potential ion:string val:real)
+   This describes an *initial external concentration* object for ion ``ion`` with value
+   ``val`` (unit mM) scaled by ``ex``.
 
-   This describes an *initial reversal potential* object for ion ``ion`` with value ``val`` (unit mV).
+.. label:: (ion-reversal-potential ion:string val:real ex:iexpr)
+
+   This describes an *initial reversal potential* object for ion ``ion`` with value
+   ``val`` (unit mV) scaled by ``ex``.
+
+.. label:: (ion-diffusivity ion:string val:real ex:iexpr)
+
+   This describes an *ion diffusivity* object for ion ``ion`` with value ``val``
+   (unit m²/s) scaled by ``ex``.
 
 .. label:: (mechanism name:string [...(param:string val:real)])
 
@@ -184,6 +203,13 @@ The various properties and dynamics of the decor are described as follows:
 
    This describes a *gap-junction* mechanism whose behavior is defined by ``mechanism``.
 
+.. label:: (voltage-process method:mechanism)
+
+   This describes a *voltage process* mechanism whose behavior is defined by ``mechanism``.
+   Voltage processes are recognized by the reader and emitted by the writer, but no
+   ``paint``, ``place`` or ``default`` expression accepts them yet: voltage processes
+   cannot be described in a file and a written voltage process will not read back.
+
 .. label:: (current-clamp (envelope-pulse delay:real duration:real amplitude:real) freq:real phase:real)
 
    This creates a *current clamp*. If the frequency ``freq`` (unit kHz) is zero, the current is a square
@@ -192,10 +218,12 @@ The various properties and dynamics of the decor are described as follows:
    ``freq`` from time ``delay`` and lasting for ``duration``, with phase ``phase`` (unit rad) at time zero.
    (More information about current clamps can be found :ref:`here <cablecell-stimuli>`).
 
-.. label:: (current-clamp [...(envelope time:real amplitude:real)] freq:real phase:real)
+.. label:: (current-clamp (envelope [...(start:real amplitude:real)]) freq:real phase:real)
 
-   This creates a *current clamp* with an amplitude governed by the given envelopes (``time`` unit ms and
-   ``amplitude`` unit nA). A frequency ``freq`` (unit kHz) of zero implies that the generated current simply
+   This creates a *current clamp* with an amplitude governed by the given envelope
+   (``start`` unit ms, ``amplitude`` unit nA): one or more ``(start amplitude)``
+   pairs describe a piecewise-linear amplitude profile, starting at the first ``start``.
+   A frequency ``freq`` (unit kHz) of zero implies that the generated current simply
    follows the envelope. A non-zero ``freq`` implies the current is sinusoidal with that frequency and amplitude
    that varies according to the envelope. The ``phase`` (unit rad) is the phase of the sinusoidal current
    clamp at time zero. (More information about current clamps can be found :ref:`here <cablecell-stimuli>`).
@@ -205,12 +233,18 @@ The various properties and dynamics of the decor are described as follows:
 
       (current-clamp (envelope (0 10) (50 10) (50 0)) 0.04 0.15)
 
-   This expression describes a sinusoidal current with amplitude 10 nA and frequency 40 Hz and that lasts
-   from t = 0 ms to t = 50 ms, finally leaving the current at 0 nA (final amplitude in the envelope).
+   This expression describes a sinusoidal current with amplitude 10 nA and frequency 40 Hz and that lasts
+   from t = 0 ms to t = 50 ms, finally leaving the current at 0 nA (final amplitude in the envelope).
 
-.. label:: (threshold-detector val:real).
+.. label:: (threshold-detector val:real)
 
    This describes a *threshold-detector* object with value ``val`` (unit mV).
+
+.. label:: (quantity val:real unit:string)
+
+   This describes a physical quantity with value ``val`` and the unit named ``unit``
+   (e.g. ``"Ohm"``). The expression parses, but no other expression currently takes a
+   quantity as an argument.
 
 *Paintable* and *placeable* properties and dynamics are placed on regions (generated from :ref:`region expressions
 <labels-region-expr>`) and locsets (generated from :ref:`locset expressions <labels-locset-expr>`) respectively.
@@ -223,7 +257,7 @@ The various properties and dynamics of the decor are described as follows:
 
    .. code:: lisp
 
-      (paint (tag 1) (membrane-capacitance 0.02))
+      (paint (tag 1) (membrane-capacitance 0.02 (scalar 1)))
 
    This expression sets the membrane capacitance of the region tagged ``1`` to 0.02 F/m².
 
@@ -245,15 +279,23 @@ The various properties and dynamics of the decor are described as follows:
    The placed detectors can be referred to (in the recipe for example) using the label
    "mydetectors".
 
+   .. Note::
+
+      The trailing label is required for writing: placements made through an API call
+      without a label (for example ``decor.place(locset, i_clamp)`` in Python) carry no
+      label and make the writer throw an internal error.
+
 .. label:: (default prop:defaultable)
 
    This sets the property ``prop`` as default for the entire cell. (This default property can be overridden on region
-   using a ``paint`` expression).
+   using a ``paint`` expression). The scaling expression of a cell-wide default must be
+   constant, e.g. ``(scalar 1)``: a default with a spatially varying scale is rejected
+   with "Default values cannot have a scale."
    For example:
 
    .. code:: lisp
 
-      (default (membrane-potential -65))
+      (default (membrane-potential -65.000000 (scalar 1)))
 
    This expression sets the default membrane potential of the cell to -65 mV.
 
@@ -267,9 +309,9 @@ Any number of paint, place and default expressions can be used to create a decor
    .. code:: lisp
 
       (decor
-        (default (membrane-potential -55.000000))
-        (paint (region "custom") (temperature-kelvin 270))
-        (paint (region "soma") (membrane-potential -50.000000))
+        (default (membrane-potential -55.000000 (scalar 1)))
+        (paint (region "custom") (temperature-kelvin 270 (scalar 1)))
+        (paint (region "soma") (membrane-potential -50.000000 (scalar 1)))
         (paint (all) (density (mechanism "pas")))
         (paint (tag 4) (density (mechanism "Ih" ("gbar" 0.001))))
         (place (locset "root") (synapse (mechanism "expsyn")) "root_synapse")
@@ -302,14 +344,26 @@ The morphology of a cable cell can be described in terms of points, tagged segme
    ``parent_id`` equal to -1 means the branch is at the root of the morphology). The branch is composed of 1 or
    more contiguous segments ``seg``.
 
+   .. Note::
+
+      Branch ids are used directly as array indices and are *not* range-checked by the
+      reader: every id from ``0`` to the number of branches minus one must occur exactly
+      once, and parent ids must name declared branches. Out-of-range ids are undefined
+      behaviour, not an error.
+
+      Furthermore, every branch must have either no children or more than one: a branch
+      with exactly one child branch is rejected with an "invalid branch specification"
+      error (such a chain should be written as a single branch).
 
 .. label:: (morphology [...b:branch])
 
    This creates the morphology from a set of branches. There exists more than one valid s-expression to
    describe the same morphology.
 
-   For example, the shown morphology can be represented using the following s-expression. If we change
-   any of the branch or segment ids, we would obtain an identical morphology.
+   For example, the shown morphology can be represented using the following s-expression. Renaming
+   segment ids consistently (segment ids only order the segments within the morphology) yields an
+   identical morphology; branch ids may only be permuted consistently, ids and parent ids
+   referring to the same branches (see the note on ``branch`` above).
 
    .. figure:: ../gen-images/label_morph.svg
      :width: 600
@@ -344,12 +398,24 @@ Cable cell
 ----------
 
 The entire cable-cell can then be constructed given the 3 previously described component
-expressions.
+expressions, optionally with a discretization policy.
 
-.. label:: (cable-cell morph:morphology dec:decor dict:label-dict)
+.. label:: (cv-policy p:policy)
 
-   The arguments of the cable-cell can be in any order, as long as all 3 components are listed.
-   For example:
+   Attaches an explicit discretization to the cell. A policy is built from the
+   operators ``default``, ``(every-segment)``, ``(fixed-per-branch count:int [reg:region
+   [flag:flag]])``, ``(max-extent length:double [reg:region [flag:flag]])``, ``(single
+   [reg:region])``, ``(explicit ls:locset [reg:region])``, combined with ``(join p p
+   ...)`` and ``(replace p p ...)``, where ``flag`` is ``flag-none`` or
+   ``flag-interior-forks``. The operators mirror the :class:`cv_policy<arbor.cv_policy>`
+   Python interface.
+
+.. label:: (cable-cell morph:morphology dec:decor dict:label-dict [cvp:cv-policy])
+
+   The arguments of the cable-cell can be in any order, as long as all 3 components are
+   listed; the ``cv-policy`` is optional. The writer emits a 4-element
+   ``cable-cell`` expression with the policy when the cell carries an explicit
+   discretization, and a 3-element one otherwise. For example:
 
    .. code:: lisp
 
@@ -361,9 +427,9 @@ expressions.
           (region-def "my_region" (radius-ge (region "my_soma") 1.5))
           (locset-def "terminal" (terminal)))
         (decor
-          (default (membrane-potential -55.000000))
-          (paint (region "my_soma") (temperature-kelvin 270))
-          (paint (region "my_region") (membrane-potential -50.000000))
+          (default (membrane-potential -55.000000 (scalar 1)))
+          (paint (region "my_soma") (temperature-kelvin 270 (scalar 1)))
+          (paint (region "my_region") (membrane-potential -50.000000 (scalar 1)))
           (paint (tag 4) (density (mechanism "Ih" ("gbar" 0.001))))
           (place (locset "root") (synapse (mechanism "expsyn")) "root_synapse")
           (place (location 1 0.2) (junction (mechanism "gj")) "terminal_gj"))
@@ -410,7 +476,8 @@ specifying the version of the format being used. The only version currently supp
 
    Associates the component ``comp`` with meta-data ``data``.
 
-The final form of each arbor-component looks as follows:
+The final form of each arbor-component looks as follows (the version string is the one
+returned by ``arborio::acc_version()``, currently ``0.10-dev``):
 
 Label-dict
 ^^^^^^^^^^
@@ -431,9 +498,9 @@ Decoration
    (arbor-component
      (meta-data (version "0.10-dev"))
      (decor
-       (default (membrane-potential -55.000000))
+       (default (membrane-potential -55.000000 (scalar 1)))
        (place (locset "root") (synapse (mechanism "expsyn")) "root_synapse")
-       (paint (region "my_soma") (temperature-kelvin 270))))
+       (paint (region "my_soma") (temperature-kelvin 270 (scalar 1)))))
 
 Morphology
 ^^^^^^^^^^
@@ -460,9 +527,9 @@ Cable-cell
          (region-def "my_soma" (tag 1))
          (locset-def "root" (root)))
        (decor
-         (default (membrane-potential -55.000000))
+         (default (membrane-potential -55.000000 (scalar 1)))
          (place (locset "root") (synapse (mechanism "expsyn")) "root_synapse")
-         (paint (region "my_soma") (temperature-kelvin 270)))
+         (paint (region "my_soma") (temperature-kelvin 270 (scalar 1))))
        (morphology
           (branch 0 -1
             (segment 0 (point 0 0 0 2) (point 4 0 0 2) 1)
