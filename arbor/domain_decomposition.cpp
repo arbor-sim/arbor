@@ -15,7 +15,7 @@
 
 namespace arb {
 domain_decomposition::domain_decomposition(const recipe& rec,
-                                           context ctx,
+                                           const context& ctx,
                                            const std::vector<group_description>& groups) {
     const auto* dist = ctx->distributed.get();
     unsigned num_domains = dist->size();

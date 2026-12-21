@@ -42,7 +42,7 @@ std::map<msize_t, std::vector<msize_t>> tree_to_children(const segment_tree& tre
 // Note: this is an iterative implementation of depth-first traversal with an explicit stack.
 std::pair<segment_tree, std::vector<bool>> copy_subtree_if(const segment_tree& tree,
                                                            const node_t& start,
-                                                           id_p predicate,
+                                                           const id_p& predicate,
                                                            const segment_tree& init={}) {
     auto children_of = tree_to_children(tree);
     auto& segments = tree.segments();
@@ -68,7 +68,7 @@ std::pair<segment_tree, std::vector<bool>> copy_subtree_if(const segment_tree& t
 // - predicate: if returning false for a given node, we exclude that node from the
 //              returned tree. Can be used to filter trees by segment id.
 std::pair<segment_tree, std::vector<bool>> copy_fulltree_if(const segment_tree& tree,
-                                                            id_p predicate) {
+                                                            const id_p& predicate) {
     auto& segments = tree.segments();
     auto& parents = tree.parents();
 

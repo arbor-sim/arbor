@@ -48,9 +48,9 @@ T conversion_cast(std::any arg) {
 
 template <typename T, typename Q, typename... Types>
 T conversion_cast(std::any arg) {
-    if (match<Q>(arg.type())) return T(eval_cast<Q>(arg));
+    if (match<Q>(arg.type())) return T(eval_cast<Q>(std::move(arg)));
 
-    return conversion_cast<T, Types...>(arg);
+    return conversion_cast<T, Types...>(std::move(arg));
 }
 
 // Test whether a list of arguments passed as a std::vector<std::any> can be converted
@@ -284,6 +284,7 @@ struct arg_vec_eval {
 
     std::any operator()(const std::vector<std::any>& args) {
         std::vector<std::variant<Args...>> vars;
+        vars.reserve(args.size());
         for (const auto& a: args) {
             vars.push_back(eval_cast_variant<std::variant<Args...>>(a).value());
         }

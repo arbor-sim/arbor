@@ -40,7 +40,7 @@ struct network_site_info_extended {
     cell_lid_type lid;
 };
 
-void push_back(const domain_decomposition_ptr dom_dec,
+void push_back(const domain_decomposition_ptr& dom_dec,
                std::vector<connection>& vec,
                const network_site_info_extended& source,
                const network_site_info_extended& target,
@@ -53,7 +53,7 @@ void push_back(const domain_decomposition_ptr dom_dec,
                                  dom_dec->index_on_domain(target.info.gid)});
 }
 
-void push_back(const domain_decomposition_ptr dom_dec,
+void push_back(const domain_decomposition_ptr& dom_dec,
                std::vector<network_connection_info>& vec,
                const network_site_info_extended& source,
                const network_site_info_extended& target,
@@ -65,7 +65,7 @@ void push_back(const domain_decomposition_ptr dom_dec,
 template <typename ConnectionType>
 std::vector<ConnectionType> generate_network_connections_impl(const recipe& rec,
                                                               const context& ctx,
-                                                              const domain_decomposition_ptr dom_dec) {
+                                                              const domain_decomposition_ptr& dom_dec) {
     const auto description_opt = rec.network_description();
     if (!description_opt.has_value()) return {};
 
@@ -279,13 +279,13 @@ std::vector<ConnectionType> generate_network_connections_impl(const recipe& rec,
 
 std::vector<connection> generate_connections(const recipe& rec,
                                              const context& ctx,
-                                             const domain_decomposition_ptr dom_dec) {
+                                             const domain_decomposition_ptr& dom_dec) {
     return generate_network_connections_impl<connection>(rec, ctx, dom_dec);
 }
 
 ARB_ARBOR_API std::vector<network_connection_info> generate_network_connections(const recipe& rec,
                                                                                 const context& ctx,
-                                                                                const domain_decomposition_ptr dom_dec) {
+                                                                                const domain_decomposition_ptr& dom_dec) {
     auto connections = generate_network_connections_impl<network_connection_info>(rec, ctx, dom_dec);
 
     // generated connections may have different order each time due to multi-threading.

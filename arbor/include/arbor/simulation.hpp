@@ -31,13 +31,13 @@ struct simulation_state;
 class simulation_builder;
 
 struct ARB_ARBOR_API simulation {
-    simulation(const recipe& rec, context ctx,
-               const domain_decomposition_ptr decomp,
+    simulation(const recipe& rec, const context& ctx,
+               const domain_decomposition_ptr& decomp,
                arb_seed_type seed = 0);
 
     simulation(const recipe& rec,
-               context ctx = make_context(),
-               balancer_function balancer = [](auto& r, auto c) { return partition_load_balance(r, c); },
+               const context& ctx = make_context(),
+               const balancer_function& balancer = [](auto& r, auto c) { return partition_load_balance(r, c); },
                arb_seed_type seed = 0):
         simulation(rec, ctx, balancer(rec, ctx)) {}
 
@@ -114,12 +114,12 @@ public:
     simulation_builder(simulation_builder const&) = default;
 
     simulation_builder& set_context(context ctx) noexcept {
-        ctx_ = ctx;
+        ctx_ = std::move(ctx);
         return *this;
     }
 
     simulation_builder& set_decomposition(domain_decomposition_ptr decomp) noexcept {
-        balancer_ = [decomp](const recipe&, context) {return decomp; };
+        balancer_ = [decomp = std::move(decomp)](const recipe&, context) {return decomp; };
         return *this;
     }
 
@@ -146,13 +146,13 @@ private:
             build(make_context());
     }
 
-    simulation build(context ctx) const {
+    simulation build(const context& ctx) const {
         return balancer_ ?
             build(ctx, balancer_(rec_, ctx)):
             build(ctx, partition_load_balance(rec_, ctx));
     }
 
-    simulation build(context ctx, const domain_decomposition_ptr decomp) const {
+    simulation build(const context& ctx, const domain_decomposition_ptr& decomp) const {
         return simulation(rec_, ctx, decomp, seed_);
     }
 

@@ -49,7 +49,7 @@ auto build_global_gj_connection_table(const recipe& rec) {
 
 // compute range of gids for the local domain, such that the first (= num_cells
 // % num_dom) domains get an extra element.
-auto make_local_gid_range(context ctx, cell_gid_type num_global_cells) {
+auto make_local_gid_range(const context& ctx, cell_gid_type num_global_cells) {
     const auto& dist = ctx->distributed;
     unsigned num_domains = dist->size();
     unsigned domain_id = dist->id();
@@ -74,7 +74,7 @@ auto make_local_gid_range(context ctx, cell_gid_type num_global_cells) {
 }
 
 // assign gids round-robin, i.e. on N ranks, rank i gets gids [i, i + N, ...]
-auto make_round_robin_gids(context ctx, cell_gid_type num_global_cells) {
+auto make_round_robin_gids(const context& ctx, cell_gid_type num_global_cells) {
     const auto& dist = ctx->distributed;
     unsigned num_domains = dist->size();
     unsigned domain_id = dist->id();
@@ -133,7 +133,7 @@ auto build_components(const gj_connection_table& global_gj_connection_table,
 }
 
 // Figure what backend and group size to use
-auto get_backend(context ctx, cell_kind kind, const partition_hint_map& hint_map) {
+auto get_backend(const context& ctx, cell_kind kind, const partition_hint_map& hint_map) {
     auto has_gpu = ctx->gpu->has_gpu() && cell_kind_supported(kind, backend_kind::gpu, *ctx);
     const auto& hint = util::value_by_key_or(hint_map, kind, {});
     if (!hint.cpu_group_size) {
@@ -163,7 +163,7 @@ struct group_parameters {
 // TODO: This creates an dependency between the load balancer and the threading
 // internals. We need support for setting the priority of cell group updates
 // according to rules such as the back end on which the cell group is running.
-auto build_group_parameters(context ctx,
+auto build_group_parameters(const context& ctx,
                             const partition_hint_map& hint_map,
                             const std::unordered_map<cell_kind, std::vector<cell_gid_type>>& kind_lists) {
     std::vector<group_parameters> res;
@@ -177,13 +177,13 @@ auto build_group_parameters(context ctx,
 
 // Build the list of GJ-connected cells local to this domain.
 // NOTE We put this into its own function to avoid increasing RSS.
-auto build_local_components_by_range(const recipe& rec, context ctx) {
+auto build_local_components_by_range(const recipe& rec, const context& ctx) {
     const auto global_gj_connection_table = build_global_gj_connection_table(rec);
     const auto local_gids = make_local_gid_range(ctx, rec.num_cells());
     return build_components(global_gj_connection_table, local_gids);
 }
 
-auto build_local_components_by_round_robin(const recipe& rec, context ctx) {
+auto build_local_components_by_round_robin(const recipe& rec, const context& ctx) {
     const auto global_gj_connection_table = build_global_gj_connection_table(rec);
     const auto local_gids = make_round_robin_gids(ctx, rec.num_cells());
     return build_components(global_gj_connection_table, local_gids);
@@ -191,7 +191,7 @@ auto build_local_components_by_round_robin(const recipe& rec, context ctx) {
 
 template<typename F>
 domain_decomposition_ptr do_load_balance(const recipe& rec,
-                                         context ctx,
+                                         const context& ctx,
                                          const partition_hint_map& hint_map,
                                          F&& component_builder) {
     const auto components = component_builder(rec, ctx);
@@ -237,13 +237,13 @@ domain_decomposition_ptr do_load_balance(const recipe& rec,
 } // namespace
 
 ARB_ARBOR_API domain_decomposition_ptr partition_load_balance(const recipe& rec,
-                                                              context ctx,
+                                                              const context& ctx,
                                                               const partition_hint_map& hint_map) {
     return do_load_balance(rec, ctx, hint_map, build_local_components_by_range);
 }
 
 ARB_ARBOR_API domain_decomposition_ptr round_robin_load_balance(const recipe& rec,
-                                                              context ctx,
+                                                              const context& ctx,
                                                                 const partition_hint_map& hint_map) {
     return do_load_balance(rec, ctx, hint_map, build_local_components_by_round_robin);    
 }

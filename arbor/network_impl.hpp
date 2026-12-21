@@ -38,7 +38,7 @@ struct network_selection_impl {
 };
 
 inline std::shared_ptr<network_selection_impl>
-thingify(network_selection s,
+thingify(const network_selection& s,
          const network_label_dict& dict) {
     s.impl_->initialize(dict);
     return s.impl_;
@@ -54,7 +54,7 @@ struct network_value_impl {
     virtual ~network_value_impl() = default;
 };
 
-inline std::shared_ptr<network_value_impl> thingify(network_value v,
+inline std::shared_ptr<network_value_impl> thingify(const network_value& v,
     const network_label_dict& dict) {
     v.impl_->initialize(dict);
     return v.impl_;
@@ -62,6 +62,6 @@ inline std::shared_ptr<network_value_impl> thingify(network_value v,
 
 std::vector<connection> generate_connections(const recipe& rec,
                                              const context& ctx,
-                                             const domain_decomposition_ptr dom_dec);
+                                             const domain_decomposition_ptr& dom_dec);
 
 }  // namespace arb

@@ -48,7 +48,7 @@ struct bad_expected_access<void>: std::exception {
 
 template <typename E>
 struct bad_expected_access: public bad_expected_access<void> {
-    explicit bad_expected_access(E error): error_(error) {}
+    explicit bad_expected_access(E error): error_(std::move(error)) {}
 
     E& error() & { return error_; }
     const E& error() const& { return error_; }

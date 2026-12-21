@@ -284,10 +284,12 @@ neighborhood_router::bin_by_far_rank(const std::vector<spike>& spikes) const {
 
 std::vector<spike_exchange_level> neighborhood_router::levels() const {
     std::vector<spike_exchange_level> result;
+    result.reserve(far_level() + 1);
     for (int l = 0; l < far_level(); ++l) {
         result.push_back({levels_[l].ranks, levels_[l].period, levels_[l].min_delay, false});
     }
     spike_exchange_level far{{}, levels_.back().period, levels_.back().min_delay, true};
+    far.ranks.reserve(num_domains_);
     for (int d = 0; d < num_domains_; ++d) {
         if (recv_level_[d] == far_level()) far.ranks.push_back(d);
     }

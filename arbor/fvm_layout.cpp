@@ -1345,9 +1345,9 @@ make_ion_config(fvm_ion_map build_data,
     const auto& embedding = data.embedding;
     const auto& provider  = data.provider;
 
-    for (const auto& [ion, build_data]: build_data) {
+    for (auto& [ion, bdata]: build_data) {
         fvm_ion_config config;
-        config.cv = std::move(build_data.support);
+        config.cv = std::move(bdata.support);
         auto n_cv = config.cv.size();
         config.init_iconc.resize(n_cv);
         config.init_econc.resize(n_cv);
@@ -1365,8 +1365,8 @@ make_ion_config(fvm_ion_map build_data,
         const auto& econc_on_cable = util::value_by_key_or(initial_econc_map, ion, {});
         const auto& rvpot_on_cable = util::value_by_key_or(initial_rvpot_map, ion, {});
 
-        const auto& xi_mask = build_data.init_iconc_mask;
-        const auto& xo_mask = build_data.init_econc_mask;
+        const auto& xi_mask = bdata.init_iconc_mask;
+        const auto& xo_mask = bdata.init_econc_mask;
 
         for (auto i: count_along(config.cv)) {
             auto cv = config.cv[i];
@@ -1417,11 +1417,11 @@ make_ion_config(fvm_ion_map build_data,
             config.face_diffusivity = di->second.face_diffusivity;
         }
 
-        config.econc_written = build_data.write_xo;
-        config.iconc_written = build_data.write_xi;
-        config.econc_read    = build_data.read_xo;
-        config.iconc_read    = build_data.read_xi;
-        config.revpot_read   = build_data.read_ex;
+        config.econc_written = bdata.write_xo;
+        config.iconc_written = bdata.write_xi;
+        config.econc_read    = bdata.read_xo;
+        config.iconc_read    = bdata.read_xi;
+        config.revpot_read   = bdata.read_ex;
         if (!config.cv.empty()) result[ion] = std::move(config);
     }
 }

@@ -326,7 +326,7 @@ std::ostream& operator<<(std::ostream& o, const proximal_interval_& d) {
         o << "(proximal-interval " << d.end << " " << d.distance << ")";
 }
 
-mextent radius_cmp(const mprovider& p, region r, double val, comp_op op) {
+mextent radius_cmp(const mprovider& p, const region& r, double val, comp_op op) {
     const auto& e = p.embedding();
     auto reg_extent = thingify(r, p);
     msize_t bid = mnpos;
@@ -483,7 +483,7 @@ std::ostream& operator<<(std::ostream& o, const named_& x) { return o << "(regio
 // Adds all cover points to a region.
 // Ensures that all valid representations of all fork points in the region are included.
 struct super_: region_tag {
-    explicit super_(const region& rg): reg{rg} {}
+    explicit super_(region rg): reg{std::move(rg)} {}
     region reg;
 };
 

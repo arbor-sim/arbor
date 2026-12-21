@@ -87,7 +87,7 @@ cell_lid_type range_set::at(unsigned idx) const {
     ARB_UNREACHABLE
 }
 
-label_resolution_map::label_resolution_map(const cell_labels_and_gids& clg) {
+label_resolution_map::label_resolution_map(cell_labels_and_gids clg) {
     arb_assert(clg.label_range.check_invariant());
     const auto& gids = clg.gids;
     const auto& labels = clg.label_range.labels;

@@ -39,7 +39,7 @@ struct fvm_lowered_cell_impl: public fvm_lowered_cell {
     using index_type = arb_index_type;
     using size_type = arb_size_type;
 
-    fvm_lowered_cell_impl(execution_context ctx, arb_seed_type seed = 0):
+    fvm_lowered_cell_impl(const execution_context& ctx, arb_seed_type seed = 0):
         context_(ctx),
         seed_{seed}
     {};
@@ -289,7 +289,7 @@ fvm_detector_info get_detector_info(arb_size_type max,
             threshold.push_back(entry.item.threshold);
         }
     }
-    return { max, std::move(cv), std::move(threshold), ctx };
+    return { max, std::move(cv), std::move(threshold), std::move(ctx) };
 }
 
 inline cell_size_type
@@ -352,7 +352,7 @@ inline auto
 instantiate_cable_cells(const recipe& rec,
                         const std::vector<cell_gid_type>& gids,
                         fvm_initialization_data& fvm_info,
-                        execution_context ctx) {
+                        const execution_context& ctx) {
     using std::any_cast;
     std::vector<cable_cell> cells;
     cells.resize(gids.size());

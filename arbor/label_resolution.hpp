@@ -95,7 +95,7 @@ using gid_label_map = ankerl::unordered_dense::map<gid_label_pair, V, gid_label_
 // structured manner for lid resolution in `resolver`
 struct ARB_ARBOR_API label_resolution_map {
     label_resolution_map() = default;
-    explicit label_resolution_map(const cell_labels_and_gids&);
+    explicit label_resolution_map(cell_labels_and_gids);
     gid_label_map<range_set> rangesets;
     gid_label_map<cell_lid_type> singletons;
 

@@ -188,11 +188,11 @@ struct ARB_ARBOR_API shared_state:
 
     shared_state(task_system_handle tp,
                  arb_size_type n_cell,
-                 std::vector<arb_index_type> cv_to_cell_vec,
+                 const std::vector<arb_index_type>& cv_to_cell_vec,
                  const fvm_cv_discretization& D,
-                 std::vector<arb_index_type> src_to_spike,
+                 const std::vector<arb_index_type>& src_to_spike,
                  const fvm_detector_info& detector,
-                 std::unordered_map<std::string, fvm_ion_config> ions,
+                 const std::unordered_map<std::string, fvm_ion_config>& ions,
                  const fvm_stimulus_config& stims,
                  unsigned align,
                  arb_seed_type cbprng_seed_ = 0u)
