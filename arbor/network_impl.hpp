@@ -62,6 +62,6 @@ inline std::shared_ptr<network_value_impl> thingify(const network_value& v,
 
 std::vector<connection> generate_connections(const recipe& rec,
                                              const context& ctx,
-                                             const domain_decomposition_ptr dom_dec);
+                                             const domain_decomposition_ptr& dom_dec);
 
 }  // namespace arb

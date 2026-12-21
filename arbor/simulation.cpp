@@ -71,8 +71,8 @@ ARB_ARBOR_API void merge_cell_events(time_type t_from,
 
 struct simulation_state {
     simulation_state(const recipe& rec,
-                     const domain_decomposition_ptr decomp,
-                     context ctx,
+                     const domain_decomposition_ptr& decomp,
+                     const context& ctx,
                      arb_seed_type seed);
 
     void update(const recipe& rec);
@@ -233,8 +233,8 @@ private:
 };
 
 simulation_state::simulation_state(const recipe& rec,
-                                   const domain_decomposition_ptr decomp,
-                                   context ctx,
+                                   const domain_decomposition_ptr& decomp,
+                                   const context& ctx,
                                    arb_seed_type seed):
     ctx_{ctx},
     ddc_{decomp},
@@ -596,8 +596,8 @@ std::vector<probe_metadata> simulation_state::get_probe_metadata(const cell_addr
 simulation_builder simulation::create(recipe const & rec) { return {rec}; };
 
 simulation::simulation(const recipe& rec,
-                       context ctx,
-                       const domain_decomposition_ptr decomp,
+                       const context& ctx,
+                       const domain_decomposition_ptr& decomp,
                        arb_seed_type seed) {
     impl_.reset(new simulation_state(rec, decomp, ctx, seed));
 }

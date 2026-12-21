@@ -28,7 +28,7 @@
 namespace arb {
 
 communicator::communicator(const recipe& rec,
-                           const domain_decomposition_ptr dom_dec,
+                           const domain_decomposition_ptr& dom_dec,
                            context ctx):
     num_total_cells_{rec.num_cells()},
     num_local_cells_{dom_dec->num_local_cells()},
@@ -61,7 +61,7 @@ cell_member_type global_cell_of(const cell_member_type& c) {
 }
 
 inline
-void reset_index(const domain_decomposition_ptr dom_dec,
+void reset_index(const domain_decomposition_ptr& dom_dec,
                  std::vector<cell_size_type>& divs,
                  util::partition_view_type<std::vector<cell_size_type>>& part) {
     divs.clear();
@@ -74,7 +74,7 @@ void reset_index(const domain_decomposition_ptr dom_dec,
 
 void make_remote_connections(const std::vector<cell_gid_type>& gids,
                              const recipe& rec,
-                             const domain_decomposition_ptr dom_dec,
+                             const domain_decomposition_ptr& dom_dec,
                              resolver& target_resolver,
                              resolver& source_resolver,
                              connections_list& out) {
@@ -108,7 +108,7 @@ void make_remote_connections(const std::vector<cell_gid_type>& gids,
 }
 
 void communicator::update_connections(const recipe& rec,
-                                      const domain_decomposition_ptr dom_dec,
+                                      const domain_decomposition_ptr& dom_dec,
                                       const label_resolution_map& source_resolution_map,
                                       const label_resolution_map& target_resolution_map) {
     PE(update_conns);

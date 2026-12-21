@@ -44,7 +44,7 @@ public:
 
     /// Unless the context enables the neighbourhood exchange, all spikes are exchanged every epoch via a global all-to-all.
     explicit communicator(const recipe& rec,
-                          const domain_decomposition_ptr dom_dec,
+                          const domain_decomposition_ptr& dom_dec,
                           context ctx);
 
     /// The range of event queues that belong to cells in group i.
@@ -97,7 +97,7 @@ public:
 
 
     void update_connections(const recipe& rec,
-                            const domain_decomposition_ptr dom_dec,
+                            const domain_decomposition_ptr& dom_dec,
                             const label_resolution_map& source_resolution_map,
                             const label_resolution_map& target_resolution_map);
 

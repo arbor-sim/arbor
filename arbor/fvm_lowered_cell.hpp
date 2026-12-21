@@ -168,7 +168,7 @@ struct fvm_probe_data {
 
 struct probe_association_map {
     // unique keys from multimap
-    std::vector<cell_address_type> keys(cell_member_predicate pred=all_probes) const {
+    std::vector<cell_address_type> keys(const cell_member_predicate& pred=all_probes) const {
         std::vector<cell_address_type> res;
         std::unordered_set<cell_address_type> seen;
         for (const auto& [k, v]: data) {

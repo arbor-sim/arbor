@@ -37,7 +37,7 @@ struct group_description {
 /// domain_decomposition, e.g. arb::partitioned_load_balancer().
 struct ARB_ARBOR_API domain_decomposition {
     domain_decomposition() = delete;
-    domain_decomposition(const recipe& rec, context ctx, const std::vector<group_description>& groups);
+    domain_decomposition(const recipe& rec, const context& ctx, const std::vector<group_description>& groups);
 
     domain_decomposition(const domain_decomposition&) = default;
     domain_decomposition& operator=(const domain_decomposition&) = default;
