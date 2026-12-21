@@ -52,7 +52,9 @@ Load balancers
 A *load balancer* generates the domain decomposition using the model
 :ref:`recipe <modelrecipe>` and a description of the available computational
 resources on which the model will run described by an :ref:`execution context
-<modelcontext>`. Currently Arbor provides one automatic load balancer and a
+<modelcontext>`. Currently Arbor provides two automatic load balancers —
+``partition_load_balance``, which balances the cells over the available threads,
+and ``round_robin_load_balance``, which assigns them in consecutive blocks — and a
 method for manually listing out the cells per MPI task. More approaches might be
 added over time.
 

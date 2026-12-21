@@ -30,11 +30,11 @@ three cells:
   **description** of the cell.
   ``Cell 0`` should be modelled as a :ref:`cable cell<modelcablecell>`, because cable cells allow complex dynamics such as ``hh``. This is referred to as
   the **kind** of the cell.
-- ``Cell 1``: Is a soma and a single dendrite, with ``passive`` dynamics everywhere.
+- ``Cell 1``: Is a soma and a single dendrite, with ``pas`` dynamics everywhere.
   It has a single synapse at the end of the dendrite labeled "synapse_1" and a gap
   junction mechanism in the middle of the soma labeled "gap_junction_1".
   This is the **description** of the cell. It's also a cable cell, which is its **cell kind**.
-- ``Cell 2``: Is a soma and a single dendrite, with ``passive`` dynamics everywhere.
+- ``Cell 2``: Is a soma and a single dendrite, with ``pas`` dynamics everywhere.
   It has a gap junction mechanism in the middle of the soma labeled "gap_junction_2".
   This is the **description** of the cell. It's also a cable cell, which is its **cell kind**.
 

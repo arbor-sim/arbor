@@ -24,10 +24,10 @@ is a string, usually literally "dev".
     Major version number. Available as :cpp:var:`arb::version_major`.
 
 :c:macro:`ARB_VERSION_MINOR`
-    Major version number. Available as :cpp:var:`arb::version_minor`.
+    Minor version number. Available as :cpp:var:`arb::version_minor`.
 
 :c:macro:`ARB_VERSION_PATCH`
-    Major version number. Available as :cpp:var:`arb::version_patch`.
+    Patch version number. Available as :cpp:var:`arb::version_patch`.
 
 :c:macro:`ARB_VERSION_DEV`
     Development version suffix string. Only defined if Arbor is a development version.
