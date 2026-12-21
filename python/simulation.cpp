@@ -1,6 +1,7 @@
 #include <memory>
 #include <optional>
 #include <sstream>
+#include <pybind11/native_enum.h>
 #include <pybind11/numpy.h>
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
@@ -208,9 +209,10 @@ public:
 void register_simulation(py::module& m, pyarb_global_ptr global_ptr) {
     using namespace py::literals;
 
-    py::enum_<spike_recording>(m, "spike_recording")
+    py::native_enum<spike_recording>(m, "spike_recording", "enum.IntEnum")
        .value("off", spike_recording::off)
-       .value("local", spike_recording::local);
+       .value("local", spike_recording::local)
+       .finalize();
 
     py::class_<arb::spike_exchange_level> spike_exchange_level(m, "spike_exchange_level",
         "A level of the neighbourhood spike exchange, as seen by the calling rank.");

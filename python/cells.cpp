@@ -1207,13 +1207,14 @@ void register_cells(py::module& m) {
         .def("set_property",
              [](arb::decor& d,
                 optional<U::quantity> Vm, optional<U::quantity> cm,
-                optional<U::quantity> rL, optional<U::quantity> tempK) {
+                optional<U::quantity> rL, optional<U::quantity> tempK) -> auto& {
                  if (Vm) d.set_default(arb::init_membrane_potential{*Vm});
                  if (cm) d.set_default(arb::membrane_capacitance{*cm});
                  if (rL) d.set_default(arb::axial_resistivity{*rL});
                  if (tempK) d.set_default(arb::temperature{*tempK});
                  return d;
              },
+             py::return_value_policy::reference_internal,
              py::kw_only(), "Vm"_a=py::none(), "cm"_a=py::none(), "rL"_a=py::none(), "tempK"_a=py::none(),
              "Set default values for cable and cell properties:\n"
              " * Vm:    initial membrane voltage [mV].\n"
@@ -1226,7 +1227,7 @@ void register_cells(py::module& m) {
              [](arb::decor& d, const char* ion,
                 optional<U::quantity> int_con, optional<U::quantity> ext_con,
                 optional<U::quantity> rev_pot, py::object method,
-                optional<U::quantity> diff) {
+                optional<U::quantity> diff) -> auto& {
                  if (int_con) d.set_default(arb::init_int_concentration{ion, *int_con});
                  if (ext_con) d.set_default(arb::init_ext_concentration{ion, *ext_con});
                  if (rev_pot) d.set_default(arb::init_reversal_potential{ion, *rev_pot});
@@ -1234,6 +1235,7 @@ void register_cells(py::module& m) {
                  if (auto m = maybe_method(method)) d.set_default(arb::ion_reversal_potential_method{ion, *m});
                  return d;
              },
+             py::return_value_policy::reference_internal,
              "ion"_a, py::kw_only(), "int_con"_a=py::none(), "ext_con"_a=py::none(), "rev_pot"_a=py::none(), "method"_a =py::none(), "diff"_a=py::none(),
              "Set the cell-level properties of ion species named 'ion'.\n"
              " * int_con: initial internal concentration [mM].\n"

@@ -1,5 +1,6 @@
 #include <tuple>
 
+#include <pybind11/native_enum.h>
 #include <pybind11/operators.h>
 #include <pybind11/pybind11.h>
 #include <pybind11/pytypes.h>
@@ -439,14 +440,16 @@ void register_morphology(py::module& m) {
         .def_readonly("location", &arborio::asc_spine::location);
 
 
-    py::enum_<arborio::asc_marker> marker(m,
+    py::native_enum<arborio::asc_marker> marker(m,
                                            "asc_marker",
+                                           "enum.IntEnum",
                                            "Neurolucida marker type.");
     marker
         .value("dot", arborio::asc_marker::dot)
         .value("cross", arborio::asc_marker::cross)
         .value("circle", arborio::asc_marker::circle)
-        .value("none", arborio::asc_marker::none);
+        .value("none", arborio::asc_marker::none)
+        .finalize();
 
     py::class_<arborio::asc_marker_set> marker_set(m,
                                                   "asc_marker_set",

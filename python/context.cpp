@@ -204,7 +204,7 @@ void register_contexts(pybind11::module& m) {
              "inter"_a=pybind11::none(),
              "bind_procs"_a=false,
              "bind_threads"_a=false,
-             "spike_exchange"_a=arb::neighborhood_spike_exchange::off(),
+             pybind11::arg_v("spike_exchange", arb::neighborhood_spike_exchange::off(), "arbor.neighborhood_spike_exchange.off()"),
              "Construct a context with arguments:\n"
              "  threads: The number of threads available locally for execution. Must be set to 1 at minimum. 1 by default.\n"
              "  gpu_id:  The identifier of the GPU to use, None by default. Only available if arbor.__config__['gpu']!=\"none\".\n"
@@ -224,7 +224,7 @@ void register_contexts(pybind11::module& m) {
              pybind11::kw_only(),
              "mpi"_a=pybind11::none(),
              "inter"_a=pybind11::none(),
-             "spike_exchange"_a=arb::neighborhood_spike_exchange::off(),
+             pybind11::arg_v("spike_exchange", arb::neighborhood_spike_exchange::off(), "arbor.neighborhood_spike_exchange.off()"),
              "Construct a context with arguments:\n"
              "  alloc:   The computational resources to be used for the simulation.\n"
              "  mpi:     The MPI communicator, None by default. Only available if arbor.__config__['mpi']==True.\n"
