@@ -145,9 +145,9 @@ Network Selection Expressions
 
 .. label:: (difference network-selection network-selection)
 
-    The difference of two selections.
+    All connections in the first selection that are not in the second.
 
-.. label:: (difference network-selection)
+.. label:: (complement network-selection)
 
     The complement or opposite of the given selection.
 
@@ -159,13 +159,13 @@ Network Selection Expressions
 
     All connections, where the target cell is of the given type.
 
-.. label:: (source-label label:string)
+.. label:: (source-label label:string [...label:string])
 
-    All connections, where the source label matches the given label.
+    All connections, where the source label matches one of the given labels.
 
-.. label:: (target-label label:string)
+.. label:: (target-label label:string [...label:string])
 
-    All connections, where the target label matches the given label.
+    All connections, where the target label matches one of the given labels.
 
 .. label:: (source-cell integer [...integer])
 
@@ -247,7 +247,8 @@ Network Value Expressions
 
 .. label:: (if-else sel:network-selection true_value:network-value false_value:network-value)
 
-    Truncated normal random distribution with given mean and standard deviation within the interval [begin, end).
+    For each connection, ``true_value`` if the connection is a member of
+    ``sel``, otherwise ``false_value``.
 
 .. label:: (add (network-value | real) (network-value | real) [... (network-value | real)])
 
@@ -399,7 +400,7 @@ or similarly in Python
 
 .. code-block:: python
 
-    ctx = A.make_context(mpi=local, inter=inter)
+    ctx = A.context(mpi=local, inter=inter)
 
 where ``local`` is an MPI intracommunicator and ``inter`` an MPI
 intercommunicator. ``inter`` is required to bridge the Arbor (``local``) and
@@ -452,7 +453,7 @@ integer multiple of the epoch length.
 
 Before the start of each ``epoch``, a control message must be exchanged between
 Arbor and the coupled simulation. The control message is transferred by using
-``MPI_Allreduce(6)`` with operation ``MPI_SUMM`` on a byte buffer of length
+``MPI_Allreduce(6)`` with operation ``MPI_SUM`` on a byte buffer of length
 ``ARB_REMOTE_MESSAGE_LENGTH``. All processes begin with a buffer of zeroes, the
 process with ``rank`` equal to ``ARB_REMOTE_ROOT`` on both sides of the
 intercommunicator writes a payload comprising

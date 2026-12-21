@@ -30,8 +30,8 @@ Arbor offers a set of composable discretization policies
 
    **API**
    
-   - ``cv_policy_max_extent_um(length_um, region=all(), flags=none)``, length in :math:`\mu m`
-   - ``cv_policy_max_extent(quantity, region=all(), flags=none)``, length will be converted from conforming ``quantity``
+   - ``cv_policy_max_extent_um(length_um, region=all())``, length in :math:`\mu m`
+   - ``cv_policy_max_extent(quantity, region=all())``, length will be converted from conforming ``quantity``
    
 .. label:: (cv-policy-fixed-per-branch count region flags)
 
@@ -41,7 +41,7 @@ Arbor offers a set of composable discretization policies
 
    **API**
    
-   - ``cv_policy_fixed_per_branch(count, region=all(), flags=none)``
+   - ``cv_policy_fixed_per_branch(count, region=all())``
 
    
 .. label:: (cv-policy-every-segment region)

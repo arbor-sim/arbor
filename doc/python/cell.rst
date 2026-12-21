@@ -148,6 +148,10 @@ The types defined below are used as identifiers for cells and members of cell-lo
 
         A leaky-integrate and fire neuron.
 
+    .. attribute:: adex
+
+        An adaptive exponential neuron.
+
     .. attribute:: spike_source
 
         A proxy cell that generates spikes from a spike sequence provided by the user.
@@ -173,6 +177,11 @@ Cell kinds
     :noindex:
 
     See :ref:`pylifcell`.
+
+.. class:: adex_cell
+    :noindex:
+
+    See :ref:`pyadexcell`.
 
 .. class:: spike_source_cell
     :noindex:

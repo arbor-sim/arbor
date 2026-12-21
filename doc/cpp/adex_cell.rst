@@ -28,7 +28,7 @@ AdEx cells
 
     .. cpp:member:: double V_th
 
-        Firing threshold :math:`V_\mathrm{th} = -20\,mV` [mV].
+        Firing threshold :math:`V_\mathrm{th} = 20\,mV` [mV].
 
     .. cpp:member:: double C_m
 

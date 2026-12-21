@@ -20,7 +20,7 @@ internal system of measurement.
 We leverage the `units library <https://github.com/llnl/units>`_ published by LLNL.
 
 Arbor is focused on SI units, and we provide the following presets for both the
-C++ and Python modules.
+C++ and Python modules, except where marked *C++ only*.
 
 .. table:: Provided dimensionalities and units
    :widths: auto
@@ -55,7 +55,7 @@ C++ and Python modules.
    Frequency       Hz
                    kHz
    Capacity        F
-                   mF
+                   mF (*C++ only*)
                    uF
                    nF
                    pF
@@ -89,6 +89,8 @@ the catalogue of units via the underlying units library.
     centi           1e-2
    =============   =======   =============   =======
 
+The ``centi`` and ``deci`` prefixes are available in C++ only.
+
 Parameters are passed into Arbor via a ``quantity``, which comprises a value and
 a unit. We construct a quantity by multiplication of a scalar value by a unit.
 Multiplication of two quantities will result in the pointwise product of the
@@ -112,13 +114,14 @@ Python, but we provide some details below.
 C++
 ---
 
-Units are defined in the ``units`` namespace and exist at runtime, since we
-need to cater to dynamical language bindings. In the ``units::literals``
-namespace, we find user-defined literals for all units above, e.g. ``10_mV``.
-Integral powers of units are constructed using the ``.pow(int)`` member, e.g.
-``m2 = m.pow(2)``. Units and quantities can be converted to and from strings
-using the ``std::string to_string(const T&)`` and ``T from_string_cast(const std::string&)``
-functions. Conversion between different units is done like this
+Units are defined in the ``units`` namespace and exist at runtime, since we need
+to cater to dynamical language bindings. In the ``units::literals`` namespace,
+we find user-defined literals for all units above except the temperature and
+angle units, e.g. ``10_mV``. Integral powers of units are constructed using the
+``.pow(int)`` member, e.g. ``m2 = m.pow(2)``. Units and quantities can be
+converted to and from strings using the ``std::string to_string(const T&)`` and
+``T unit_cast_from_string<T>(const std::string&)`` functions. Conversion between
+different units is done like this
 
 .. code-block:: c++
 

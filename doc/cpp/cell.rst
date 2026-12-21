@@ -152,6 +152,10 @@ cells and members of cell-local collections.
 
         Leaky-integrate and fire neuron.
 
+    .. cpp:enumerator:: adex
+
+        Adaptive exponential neuron.
+
     .. cpp:enumerator:: spike_source
 
         Proxy cell that generates spikes from a spike sequence provided by the user.

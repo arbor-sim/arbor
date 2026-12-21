@@ -26,7 +26,7 @@ AdEx cells
 
     .. attribute:: V_th
 
-        Firing threshold :math:`V_\mathrm{th} = -20\,mV` [mV].
+        Firing threshold :math:`V_\mathrm{th} = 20\,mV` [mV].
 
     .. attribute:: C_m
 

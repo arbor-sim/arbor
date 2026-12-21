@@ -19,7 +19,7 @@ Outside the refractory period the dynamics are
 
 .. math::
    C_m\partial_t V_m = -g(V_m - E_L) + g \Delta \exp\left(\frac{V_m - V_\mathrm{th}}{\Delta}\right) - w + I\\
-   \partial_t w   = a(V_m - E_L) - w + f
+   \partial_t w   = \frac{a(V_m - E_L) - w}{\tau} + f
 
 with the following terms and their default/starting values
 
@@ -28,7 +28,7 @@ with the following terms and their default/starting values
 * Reset potential :math:`E_\mathrm{R}`, by default :math:`E_\mathrm{R} = E_\mathrm{L}`
 * Membrane potential steepness parameter :math:`\Delta = 2.5\,mV`
 * Membrane capacitance :math:`C_\mathrm{m} = 0.28\,nF`
-* Firing threshold :math:`V_\mathrm{th} = -20\,mV`
+* Firing threshold :math:`V_\mathrm{th} = 20\,mV`
 * Refractory period :math:`t_\mathrm{ref} = 2.5\,ms`
 * Leak conductivity :math:`g = 0.03\,\mu S`
 
@@ -53,7 +53,7 @@ Every time :math:`t_s` the cell emits a spike, :math:`w` is incremented by :math
 
 and all incoming spikes are discarded without effect.
 
-The morphology of a AdEx cell is implicitly modelled as a single
+AdEx cells have no morphology: each cell is a point neuron occupying one
 :term:`compartment <control volume>`; each cell has one built-in **source** and
 one built-in **target** which need to be given labels when the cell is created.
 The labels are used to form connections to and from the cell. AdEx cells do
