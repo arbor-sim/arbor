@@ -1,3 +1,4 @@
+#include <pybind11/native_enum.h>
 #include <pybind11/pybind11.h>
 
 #include <arbor/common_types.hpp>
@@ -14,14 +15,15 @@ namespace py = pybind11;
 void register_identifiers(py::module& m) {
     using namespace py::literals;
 
-    py::enum_<arb::lid_selection_policy>(m, "selection_policy",
+    py::native_enum<arb::lid_selection_policy>(m, "selection_policy", "enum.IntEnum",
         "Enumeration used to identify a selection policy, used by the model for selecting one of possibly multiple locations on the cell associated with a labeled item.")
         .value("round_robin", arb::lid_selection_policy::round_robin,
                "Iterate round-robin over all possible locations.")
 		.value("round_robin_halt", arb::lid_selection_policy::round_robin_halt,
                "Halts at the current location until the round_robin policy is called (again).")
         .value("univalent", arb::lid_selection_policy::assert_univalent,
-               "Assert that there is only one possible location associated with a labeled item on the cell. The model throws an exception if the assertion fails.");
+               "Assert that there is only one possible location associated with a labeled item on the cell. The model throws an exception if the assertion fails.")
+        .finalize();
 
     py::class_<arb::cell_address_type> cell_address(m, "cell_address");
     cell_address
@@ -186,7 +188,7 @@ void register_identifiers(py::module& m) {
 
     py::implicitly_convertible<py::tuple, arb::cell_member_type>();
 
-    py::enum_<arb::cell_kind>(m, "cell_kind",
+    py::native_enum<arb::cell_kind>(m, "cell_kind", "enum.IntEnum",
         "Enumeration used to identify the cell kind, used by the model to group equal kinds in the same cell group.")
         .value("benchmark", arb::cell_kind::benchmark,
             "Proxy cell used for benchmarking.")
@@ -197,14 +199,16 @@ void register_identifiers(py::module& m) {
         .value("adex", arb::cell_kind::adex,
             "Adaptive exponential neuron.")
         .value("spike_source", arb::cell_kind::spike_source,
-            "Proxy cell that generates spikes from a spike sequence provided by the user.");
+            "Proxy cell that generates spikes from a spike sequence provided by the user.")
+        .finalize();
 
-    py::enum_<arb::backend_kind>(m, "backend",
+    py::native_enum<arb::backend_kind>(m, "backend", "enum.IntEnum",
         "Enumeration used to indicate which hardware backend to execute a cell group on.")
         .value("gpu", arb::backend_kind::gpu,
             "Use GPU backend.")
         .value("multicore", arb::backend_kind::multicore,
-            "Use multicore backend.");
+            "Use multicore backend.")
+        .finalize();
 
     // Probes
     py::class_<arb::probe_info> probe(m, "probe");
