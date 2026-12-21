@@ -499,3 +499,20 @@ TEST(iexpr, fvm_layout) {
         }
     }
 }
+
+TEST(iexpr, named_label_dict) {
+    segment_tree tree;
+    tree.append(mnpos, {0, 0, 0, 10}, {0, 0, 10, 2}, 1);
+
+    arb::label_dict dict;
+    dict.set("twice_radius", arb::iexpr::mul(2.0, arb::iexpr::radius()));
+
+    arb::mprovider prov(arb::morphology(std::move(tree)), dict);
+
+    // A named reference resolves to the expression defined in the label dict.
+    // iexprs evaluate over cables, at the cable midpoint.
+    auto ex = thingify(arb::iexpr::named("twice_radius"), prov);
+    EXPECT_DOUBLE_EQ(ex->eval(prov, {0, 0.0, 0.0}), 20.0);
+    EXPECT_DOUBLE_EQ(ex->eval(prov, {0, 0.5, 0.5}), 12.0);
+    EXPECT_DOUBLE_EQ(ex->eval(prov, {0, 1.0, 1.0}), 4.0);
+}
