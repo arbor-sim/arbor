@@ -62,23 +62,31 @@ compute the current density ``i`` like this
 .. code::
 
    for ix in 0..width
-     # Obtain parameters
-     g  = ppack.parameters["g"][ix]
-     E  = ppack.parameters["E"][ix]
+     # Obtain parameters: one array per parameter, indexed by mechanism instance
+     g  = ppack.parameters[0][ix]   # "g" is parameter id 0
+     E  = ppack.parameters[1][ix]   # "E" is parameter id 1
      # Fetch voltage, note the indirection
-     cv = ppack.index[ix]
-     u  = ppack.voltage[cv]
+     cv = ppack.node_index[ix]
+     u  = ppack.vec_v[cv]
      # Write outgoing current
-     ppack.i[ix] = g*(u - E)
+     ppack.vec_i[cv] += g*(u - E)
 
-In general, cell group-wide quantities (like ``voltage`` here) need to be
-indexed via ``ppack.index``. Note, that the layout of parameters in ``ppack`` is
+In general, cell group-wide quantities (like ``vec_v`` here) need to be
+indexed via ``ppack.node_index``, while parameters and state variables are
+stored per mechanism instance and are indexed directly by ``ix``. Note, that
+the layout of parameters in ``ppack`` is
 this in reality:
 
 .. code::
 
    - ppack
-     - parameters   [g g g g g E E E E E]
+     - parameters
+       - id 0
+         - name "g"
+         - values [g g g g g]
+       - id 1
+         - name "E"
+         - values [E E E E E]
 
 When using NMODL, we translate names like ``g`` to offsets into the parameter array
 at compile time. Handwritten mechanisms need to do this manually.

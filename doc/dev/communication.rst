@@ -46,9 +46,15 @@ this process:
     using spike_vec = std::vector<spike>;
 
     template <typename T>
-    struct gathered_vector {
+    class gathered_vector {
+    public:
         using count_type = unsigned;
 
+        // ...
+        const std::vector<T>& values() const;
+        const std::vector<count_type>& partition() const;
+
+    private:
         std::vector<T> values_;
         std::vector<count_type> partition_;
     };
@@ -58,17 +64,21 @@ this process:
         std::vector<spike> from_remote;
     };
 
-   communicator::spikes communicator::exchange(spike_vec& local_spikes) {
+   // Simplified: the counting and the all-to-all live in
+   // ``exchange_all_to_all``, which ``exchange`` calls when no
+   // neighbourhood exchange is configured.
+   communicator::spikes communicator::exchange(
+           std::vector<spike>& local_spikes, std::optional<std::ptrdiff_t> epoch_id) {
         // sort the spikes in ascending order of source gid
         util::sort_by(local_spikes, [](spike s){ return s.source; });
 
-        // Count all spikes generated across MPI ranks.
-        num_local_spikes_ = ctx_->distributed->sum(local_spikes.size());
-        num_spikes_ += num_local_spikes_;
+        // Count all spikes generated on this rank and across MPI ranks.
+        num_local_spikes_ += local_spikes.size();
+        num_spikes_ += ctx_->distributed->sum(local_spikes.size());
 
         // Group spikes according to their destination ranks.
-        auto spikes_per_rank = generate_all_to_all_vector(
-           local_spikes, src_ranks_, num_domains_);
+        auto spikes_per_rank = src_ranks_.generate_all_to_all_vector(
+           local_spikes);
 
         // Exchange spikes only with the ranks that need them.
         auto received_spikes =
@@ -87,7 +97,8 @@ this process:
         return {std::move(received_spikes), std::move(remote_spikes)};
    }
 
-Before exchanging spikes, ``generate_all_to_all_vector`` organizes
+Before exchanging spikes, ``generate_all_to_all_vector``, a member of
+the ``sources_to_target_ranks`` table ``src_ranks_``, organizes
 the locally generated spikes into groups according to their destination
 ranks.
 
@@ -107,21 +118,18 @@ buffer partitioned by destination rank.
 
 .. code-block:: c++
 
-    // Simplified version of generate_all_to_all_vector
-    gathered_vector<spike> generate_all_to_all_vector(
-            const std::vector<spike>& spikes,
-            const std::unordered_map<cell_member_type, std::vector<cell_size_type>>& src_ranks,
-            std::size_t num_domains) {
+    // Simplified version of sources_to_target_ranks::generate_all_to_all_vector
+    gathered_vector<spike> sources_to_target_ranks::
+    generate_all_to_all_vector(const std::vector<spike>& spikes) const {
 
         // Count outgoing spikes per destination rank.
         using count_type = gathered_vector<spike>::count_type;
         std::vector<count_type> offsets(num_domains + 1, 0);
         for (const auto& spk: spikes) {
-            auto ranks = src_ranks.find(spk.source);
-            if (ranks != src_ranks.end()) {
-                for (auto rank: ranks->second) {
-                    ++offsets[rank + 1];
-                }
+            auto ranks = find_source(spk.source);
+            if (ranks == end()) continue;
+            for (auto rank: ranks->second) {
+                ++offsets[rank + 1];
             }
         }
 
@@ -133,11 +141,10 @@ buffer partitioned by destination rank.
         std::vector<spike> spikes_per_rank(offsets.back());
         auto positions = offsets;
         for (const auto& spk: spikes) {
-            auto ranks = src_ranks.find(spk.source);
-            if (ranks != src_ranks.end()) {
-                for (auto rank: ranks->second) {
-                    spikes_per_rank[positions[rank]++] = spk;
-                }
+            auto ranks = find_source(spk.source);
+            if (ranks == end()) continue;
+            for (auto rank: ranks->second) {
+                spikes_per_rank[positions[rank]++] = spk;
             }
         }
 
@@ -262,7 +269,9 @@ connections in the level over all ranks (``exchange_period``). A spike from epoc
 :math:`e` is exchanged after epoch :math:`e + p_L - 1` at the latest, and becomes an event in
 epoch :math:`e + p_L + 1`, which starts at most :math:`(p_L + 1)\Delta` after the spike. Since
 :math:`(p_L + 1)\Delta \le D_L`, the event is on time. The ratio is reduced by a relative
-:math:`10^{-6}` before rounding down, because delays are stored as ``float``. Using the global
+:math:`10^{-6}` before rounding down to leave slack for rounding of epoch boundaries; this
+only matters when the delay is a multiple of the epoch length, where it costs a single
+epoch. Using the global
 minimum delay makes all ranks call the collective of a level in the same epochs.
 
 The periods are computed in ``neighborhood_router::update``, which ``communicator::schedule_exchange``
@@ -278,8 +287,9 @@ in its route. The buffer of a level is thus a sequence of runs, one per epoch, e
 source. When a level is due, its runs are merged pairwise (``merge_sorted_runs``) and the
 buffer is sent:
 
-* a neighbourhood with ``MPI_Neighbor_allgatherv``, which sends every buffered spike to all
-  ranks of the neighbourhood;
+* a neighbourhood with ``MPI_Neighbor_allgatherv``; the graph communicator is directed, so
+  each rank sends its buffered spikes to the destinations of its neighbourhood and receives
+  from its sources;
 * the far level with the ``MPI_Alltoallv`` exchange described above. The spikes are binned
   by the far ranks with connections from their source, and each bin stays sorted by source.
 
@@ -332,12 +342,20 @@ the computation of the next cell state. In ``simulation.cpp`` we find:
 
 .. code-block:: c++
 
-    auto exchange = [this](epoch prev) {
+    auto exchange = [this](epoch prev, bool final = false) {
         // Collate locally generated spikes.
         auto all_local_spikes = local_spikes(prev.id).gather();
 
-        // Exchange spikes with ranks that have subscribed targets.
-        auto spikes = communicator_.exchange(all_local_spikes);
+        // Signal co-simulation partners that the epoch is complete.
+        communicator_.remote_ctrl_send_continue(prev);
+
+        // Exchange spikes with ranks that have subscribed targets; the
+        // final exchange delivers all spikes held back by the router.
+        auto spikes = final ? communicator_.exchange(all_local_spikes)
+                            : communicator_.exchange(all_local_spikes, prev.id);
+
+        // Present spikes to user-supplied callbacks.
+        if (local_export_callback_) local_export_callback_(all_local_spikes);
 
         // Append events formed from received spikes to pending event queues.
         communicator_.make_event_queues(spikes, pending_events_);
@@ -351,24 +369,27 @@ which uses this
                                      std::vector<pse_vector>& queues) {
         arb_assert(queues.size()==num_local_cells_);
         const auto& sp = spikes.from_local.partition();
-        const auto& cp = connection_part_;
         for (auto dom: util::make_span(num_domains_)) {
-            append_events_from_domain(connections_, cp[dom], cp[dom+1],
+            append_events_from_domain(connections_, dom,
                                       util::subrange_view(spikes.from_local.values(), sp[dom], sp[dom+1]),
                                       queues);
         }
-        num_local_events_ = util::sum_by(queues, [](const auto& q) {return q.size();}, num_local_events_);
         // Now that all local spikes have been processed; consume the remote events coming in.
         // - turn all gids into externals
-        std::for_each(spikes.from_remote.begin(), spikes.from_remote.end(),
-                      [](auto& s) { s.source = global_cell_of(s.source); });
-        append_events_from_domain(ext_connections_, 0, ext_connections_.size(), spikes.from_remote, queues);
+        if (!spikes.from_remote.empty()) {
+            std::for_each(spikes.from_remote.begin(), spikes.from_remote.end(),
+                          [](auto& s) { s.source = global_cell_of(s.source); });
+            append_events_from_external(ext_connections_, spikes.from_remote, queues);
+        }
     }
 
-For each MPI rank, ``make_event_queues`` selects the corresponding
-partitions of received spikes and local connections. Since both are
-sorted by source, ``append_events_from_domain`` can efficiently
-match them by traversing the sorted sequences.
+For each source rank, ``append_events_from_domain`` takes the
+partition of received spikes belonging to that rank and the
+corresponding domain of the connection table. The spikes are sorted by
+source, and for each source a per-domain hash table
+(``connections_list::first_occurence``) gives the range of connections
+starting at that source, so matching needs one table lookup per distinct
+source.
 
 For each matching spike and connection, an event is created using
 the connection's destination, delay and weight. The relevant operation
@@ -377,14 +398,14 @@ inside append_events_from_domain can be summarized as follows:
 .. code-block:: c++
 
     // For each matching spike and connection.
-    auto cell = cons.idx_on_domain[cn];
-    auto dst = cons.dests[cn];
-    auto del = cons.delays[cn];
-    auto wgt = cons.weights[cn];
+    auto iod = cons.idx_on_domain[cidx];
+    auto dst = cons.dests[cidx];
+    auto del = cons.delays[cidx];
+    auto wgt = cons.weights[cidx];
 
-    queues[cell].emplace_back(dst, sp->time + del, wgt);
+    queues[iod].emplace_back(dst, sp->time + del, wgt);
 
-The connection information is stored in ``connection_list``, with
+The connection information is stored in ``connections_list``, with
 connections partitioned by their source rank. The construction of
 this table is described in the next section.
 
@@ -411,24 +432,28 @@ The communicator stores the connections using:
 
     class communicator {
         //...
-        connection_list connections_;
-        std::vector<cell_size_type> connection_part_;
+        connections_list connections_;
+        sources_to_target_ranks src_ranks_;
     };
 
-``connection_list`` stores connection attributes in separate arrays:
+``connections_list`` stores connection attributes in separate arrays:
 
 .. code-block:: c++
 
-    struct connection_list {
+    struct connections_list {
+        size_t size_ = 0;
         std::vector<cell_size_type> idx_on_domain;
-        std::vector<cell_member_type> srcs;
         std::vector<cell_lid_type> dests;
         std::vector<float> weights;
+        std::vector<float> min_weights;
         std::vector<float> delays;
+        // for each domain, map sources to ranges of connections
+        std::vector<unordered_dense_map<uint64_t, std::pair<size_t, size_t>>> first_occurence;
     };
 
-The ``connection_part_`` vector identifies the boundaries of each
-source rank's connections in ``connections_``.
+Connections are appended domain by domain, and each entry of
+``first_occurence`` maps a source identifier to the index range its
+connections occupy in the arrays for that source domain.
 
 Connections are collected from the recipe and generated network
 descriptions. Source and target labels are resolved to their internal
@@ -436,7 +461,7 @@ identifiers using the corresponding resolution maps.
 
 Each connection is assigned to the MPI rank that owns its source
 cell and grouped into ``connections_by_src_domain`` before sorting
-and storing in ``connection_list``.
+and storing in ``connections_list``.
 
 .. note::
 
@@ -457,19 +482,22 @@ Within each group, connections are sorted by their source identifier.
 .. code-block:: c++
 
     // Sort connections independently for each source rank.
-    for (auto& cons: connections_by_src_domain) {
-        util::sort(cons);
-    }
+    threading::parallel_for::apply(0, num_domains_, ctx_->thread_pool.get(),
+        [&](auto i) {
+            ska_sort(connections_by_src_domain[i].begin(),
+                     connections_by_src_domain[i].end(),
+                     [](const connection& c) {
+                         return std::make_tuple(c.source.gid, c.source.index);
+                     });
+        });
 
-    // Compute partition offsets.
-    reset_partition(connections_by_src_domain, connection_part_);
-
-    // Store connections in separate arrays.
+    // Store connections in separate arrays and build the per-domain
+    // source look-up tables.
     connections_.clear();
     connections_.reserve(n_con);
     connections_.make(connections_by_src_domain);
 
-The ``connection_part_`` vector identifies the boundaries of each
-source rank's connections in ``connections_``. This organization allows
-the received spikes to be efficiently matched with their corresponding
-connections during event generation.
+The ``make`` step appends each source domain's sorted connections in
+turn, recording for every source the range of indices it occupies. This
+organization allows the received spikes to be efficiently matched with
+their corresponding connections during event generation.

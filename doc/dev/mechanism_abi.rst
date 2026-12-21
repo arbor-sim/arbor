@@ -42,11 +42,14 @@ This type collects all information independent of the backend.
   .. c:member:: unsigned long abi_version
 
     mechanism was built using this ABI,
-    should be ARB_MECH_ABI_VERSION
+    must be ARB_MECH_ABI_VERSION
 
   .. c:member:: arb_mechanism_fingerprint fingerprint
 
-    unique ID, currently ignored
+    unique ID of the mechanism's dynamics source description.
+    Arbor enforces it: all interfaces registered under one mechanism name
+    must carry the same fingerprint, otherwise catalogue construction fails
+    with a ``fingerprint_mismatch`` error.
 
   .. c:member:: const char* name
 
@@ -56,10 +59,14 @@ This type collects all information independent of the backend.
 
     one of:
 
+    * nil (unused)
     * point
     * density
     * reversal_potential
-    * junction
+    * gap_junction
+    * voltage
+
+    ``arb_mechanism_kind_str`` maps a kind to a printable string.
 
   .. c:member:: bool                      is_linear
 
@@ -85,21 +92,26 @@ This type collects all information independent of the backend.
   .. c:member:: arb_size_type             n_parameters
   .. c:member:: arb_ion_info*             ions
   .. c:member:: arb_size_type             n_ions
+  .. c:member:: arb_random_variable_info* random_variables
+  .. c:member:: arb_size_type             n_random_variables
 
 where
 
-.. c:type:: unsigned arb_size_type
-.. c:type:: int arb_index_type
-.. c:type:: double arb_value_type
-.. c:type:: float arb_weight_type                        
+.. c:type:: uint32_t arb_size_type
+.. c:type:: int      arb_index_type
+.. c:type:: double   arb_value_type
+.. c:type:: float    arb_weight_type
+.. c:type:: uint64_t arb_seed_type                        
 
 Tables
 ''''''
 
-All tables are given as an integer size and an array. There are two
-kinds of tables: :c:struct:`arb_field_info` and :c:struct:`arb_ion_info`.
+All tables are given as an integer size and an array. There are three
+kinds of tables: :c:struct:`arb_field_info`, :c:struct:`arb_ion_info`, and
+:c:struct:`arb_random_variable_info`.
 :c:struct:`arb_field_info` holds parameters, state variables, and global constants;
-:c:struct:`arb_ion_info` holds ion dependencies.
+:c:struct:`arb_ion_info` holds ion dependencies;
+:c:struct:`arb_random_variable_info` holds the mechanism's random variables.
 
 .. c:struct:: arb_field_info
 
@@ -137,6 +149,18 @@ kinds of tables: :c:struct:`arb_field_info` and :c:struct:`arb_ion_info`.
 
     writes Xo?
 
+  .. c:member:: bool read_int_concentration
+
+    uses Xi?
+
+  .. c:member:: bool read_ext_concentration
+
+    uses Xo?
+
+  .. c:member:: bool use_diff_concentration
+
+    uses the diffusive concentration Xd?
+
   .. c:member:: bool write_rev_potential
 
     writes Er?
@@ -156,6 +180,16 @@ kinds of tables: :c:struct:`arb_field_info` and :c:struct:`arb_ion_info`.
   .. c:member:: int expected_valence
 
     Expected value
+
+.. c:struct:: arb_random_variable_info
+
+  .. c:member:: const char* name
+
+    Variable name, as used in the mechanism source.
+
+  .. c:member:: arb_size_type index
+
+    Index of the variable in :c:member:`arb_mechanism_ppack.random_numbers`.
 
 Interlude: Parameter packs
 --------------------------
@@ -178,9 +212,10 @@ fully formed to the interface. At this point:
 
   Global data:
 
-  .. c:member:: arb_index_type width
+  .. c:member:: arb_size_type width
 
-    Number of CVs of this mechanism, size of arrays
+    Number of instances of this mechanism; size of the instance-indexed
+    arrays, such as :c:member:`arb_mechanism_ppack.node_index`
 
   .. c:member:: arb_index_type n_detectors
 
@@ -190,13 +225,9 @@ fully formed to the interface. At this point:
 
     [Array] Map CV to cell
 
-  .. c:member:: arb_index_type* vec_di
+  .. c:member:: arb_value_type dt
 
-    [Array] Map
-
-  .. c:member:: arb_value_type* vec_dt
-
-    [Array] time step
+    Time step
 
   .. c:member:: arb_value_type* vec_v
 
@@ -238,13 +269,13 @@ fully formed to the interface. At this point:
 
     [Unused]
 
-  .. c:member:: arb_value_type* weight
-
-    [Array] Weight
-
   .. c:member:: arb_size_type mechanism_id
 
     Unique ID for this mechanism on this cell group
+
+  .. c:member:: arb_value_type* weight
+
+    Connection weight, one entry per instance.
 
   .. c:member:: arb_deliverable_event_stream events
 
@@ -272,22 +303,74 @@ fully formed to the interface. At this point:
 
     [Array] views into shared state
 
-Members tagged as ``[Array]`` represent one value per CV. To access the values
-belonging to your mechanism, a level of indirection via :c:member:`arb_mechanism_ppack.node_index` is
-needed.
+  .. c:member:: arb_value_type const* const* random_numbers
+
+    Read-only views onto uniform random values, one per declared random
+    variable; managed by Arbor.
+
+  .. c:member:: arb_index_type   partial
+  .. c:member:: arb_index_type   part_begin
+  .. c:member:: arb_index_type   warp_base
+  .. c:member:: arb_index_type   n_partial_cv
+
+    GPU backends only: description of the partial-constant-volume (pCV)
+    partition of the mechanism's instances; set by Arbor, not initialised
+    for the CPU backend.
+
+Members tagged as ``[Array]`` are views onto state that Arbor keeps per control
+volume of the whole cell group; the CVs belonging to your mechanism are reached
+through a level of indirection via :c:member:`arb_mechanism_ppack.node_index`.
+The user-data arrays ``parameters`` and ``state_vars`` are per *instance*, not
+per CV, and are indexed by instance index directly.
+
+.. c:struct:: arb_ion_state
+
+  A per-instance set of pointers into the shared ion state of the cell group.
+  All pointers except ``index`` address CV-indexed arrays of the group; use
+  :c:member:`arb_mechanism_ppack.node_index` (or :c:member:`arb_ion_state.index`)
+  to find the entries belonging to the mechanism's instances.
+
+  .. c:member:: arb_value_type* current_density
+
+    Trans-membrane current iX
+
+  .. c:member:: arb_value_type* reversal_potential
+
+    Reversal potential EX
+
+  .. c:member:: arb_value_type* internal_concentration
+
+    Internal concentration Xi
+
+  .. c:member:: arb_value_type* external_concentration
+
+    External concentration Xo
+
+  .. c:member:: arb_value_type* diffusive_concentration
+
+    Diffusive concentration Xd
+
+  .. c:member:: arb_value_type* ionic_charge
+
+    Valence zX
+
+  .. c:member:: arb_index_type* index
+
+    CV index for each instance of the mechanism that uses this ion
 
 .. admonition:: Example
 
   Let's assume mechanism ``hh`` is defined on two regions: ``R``
   comprising CVs ``0`` and ``1``, ``R'`` with a single CV ``9``. Then ``node_index
-  = [0, 1, 9]`` and ``width = 3``. Arrays like ``vec_v`` will be of size ``3`` as
-  well. To access the CVs' diameters, one would write:
+  = [0, 1, 9]`` and ``width = 3``. Arrays like ``vec_v`` cover *all* CVs of the
+  cell group, so they are considerably larger. To access the CVs' diameters,
+  one would write:
 
   .. code:: c++
 
     for (auto cv = 0; cv < ppack.width; ++cv) {
-        auto idx = node_index[cv];
-        auto d   = ppack_um[idx];
+        auto idx = ppack.node_index[cv];
+        auto d   = ppack.diam_um[idx];
     }
 
 .. warning::
@@ -342,7 +425,12 @@ by your code.
 
 .. c:type:: void (*arb_mechanism_method)(arb_mechanism_ppack*);
 
-This is the type of all interface methods. These are collected in the record
+This is the type of most interface methods. The exception is
+``apply_events``, which additionally receives the event stream to consume:
+
+.. c:type:: void (*arb_mechanism_method_events)(arb_mechanism_ppack*, arb_deliverable_event_stream*);
+
+These are collected in the record
 below with some metadata about the backend.
 
 .. c:struct:: arb_mechanism_interface
@@ -351,12 +439,17 @@ below with some metadata about the backend.
 
     one of
 
+    - nil (unused)
     - cpu
     - gpu
 
   .. c:member:: arb_size_type      partition_width
 
     granularity for this backed, e.g., SIMD lanes
+
+  .. c:member:: arb_size_type      alignment
+
+    alignment of the memory used by this backend
 
   Interface methods:
 
@@ -374,11 +467,12 @@ below with some metadata about the backend.
       - reversal potential mechanisms: at the beginning of the time step, *before* current reset
       - after event delivery, if enabled, e.g. by defining ``NET_RECEIVE`` in NMODL
 
-  .. c:member:: arb_mechanism_method apply_events
+  .. c:member:: arb_mechanism_method_events apply_events
 
-    This method is expected to consume a set of :c:struct:`arb_deliverable_event` and apply
-    effects to internal state, found in :c:member:`arb_mechanism_ppack.events` which is of type
-    :c:struct:`arb_deliverable_event_stream`.
+    This method is expected to consume the set of
+    :c:struct:`arb_deliverable_event_data` passed as its second argument and
+    apply effects to internal state. (A copy of the stream used in the current
+    step is also available as :c:member:`arb_mechanism_ppack.events`.)
 
     These structures are set up correctly externally, but are only valid during this call.
     The data is read-only for :c:member:`arb_mechanism_interface.apply_events`.
@@ -404,11 +498,7 @@ below with some metadata about the backend.
     - called during each integration time step, after checking for spikes
     - if implementing this, also set :c:member:`arb_mechanism_type.has_post_events` to ``true`` in the metadata
 
-.. c:struct:: arb_deliverable_event
-
-  .. c:member::  arb_size_type   mech_id
-
-    mechanism type identifier (per cell group).
+.. c:struct:: arb_deliverable_event_data
 
   .. c:member::  arb_size_type   mech_index
 
@@ -420,21 +510,18 @@ below with some metadata about the backend.
 
 .. c:struct:: arb_deliverable_event_stream
 
-  .. c:member::  arb_size_type                n_streams
-
-    number of streams
-
-  .. c:member::  const arb_deliverable_event* events
+  .. c:member::  const arb_deliverable_event_data* events
 
     array of event data items
 
-  .. c:member::  const arb_index_type*        begin
+  .. c:member::  const arb_index_type*             begin
 
-    array of offsets to the beginning of marked events
+    pointer to the start of the event stream
 
-  .. c:member::  const arb_index_type*        end
+  .. c:member::  const arb_index_type*             end
 
-    array of offsets to the end of marked events
+    pointer past the end of the event stream; ``begin == end`` denotes an
+    empty stream
 
 SIMDization
 -----------
@@ -462,13 +549,13 @@ a structure
 
   .. c:member:: arb_get_mechanism_interface i_cpu
 
-                Pointer to a function ``arb_mechanism_interface get_interface()``
+                Pointer to a function ``arb_mechanism_interface* get_interface()``
                 that returns a pointer to the CPU interface which may be
                 ``null``.
 
   .. c:member:: arb_get_mechanism_interface i_gpu
 
-                Pointer to a function ``arb_mechanism_interace get_interface()``
+                Pointer to a function ``arb_mechanism_interface* get_interface()``
                 that returns a pointer to the GPU interface which may be
                 ``null``.
 

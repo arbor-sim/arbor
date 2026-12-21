@@ -22,25 +22,27 @@ only non-zero values in the resultant array.
 
     .. code-block:: cpp
 
-        #include <simd/simd.hpp>
+        #include <arbor/simd/simd.hpp>
         using namespace arb::simd;
 
         void product_nonzero(int n, const double* a, const double* b, double* result) {
             constexpr int N = simd_abi::native_width<double>::value;
-            using simd = simd<double, N>;
-            using mask = simd::simd_mask;
+            using vec = simd<double, N, simd_abi::default_abi>;
+            using mask = vec::simd_mask;
 
             int i = 0;
             for (; i+N<=n; i+=N) {
-                auto vp = simd(a+i)*simd(b+i);
-                where(vp!=0, vp).copy_to(result+i);
+                vec va(a+i), vb(b+i);
+                vec vp = va*vb;
+                indirect(result+i, N) = where(vp!=0, vp);
             }
 
             int tail = n-i;
-            auto m = mask::unpack((1<<tail)-1);
+            auto m = mask::unpack((1ull<<tail)-1);
 
-            auto vp = simd(a+i, m)*simd(b+i, m);
-            where(m && vp!=0, vp).copy_to(c+i);
+            vec va(a+i, m), vb(b+i, m);
+            vec vp = va*vb;
+            indirect(result+i, tail) = where(m && vp!=0, vp);
         }
 
 
@@ -49,7 +51,7 @@ Classes
 
 Three user-facing template classes are provided:
 
-1. ``simd<V, N, I = simd_abi::default_abi>``
+1. ``simd<V, N, I>``
 
    *N*-wide vector type of values of type *V*, using architecture-specific
    implementation *I*. The implementation parameter is itself a template,
@@ -64,7 +66,7 @@ Three user-facing template classes are provided:
    ``simd_abi::default_abi`` will use ``simd_abi::native`` if available, or
    else fall back to the generic implementation.
 
-2. ``simd_mask<V, N, I = simd_api::default_abi>``
+2. ``simd_mask<V, N, I>``
 
    The result of performing a lane-wise comparison/test operation on
    a ``simd<V, N, I>`` vector value. ``simd_mask`` objects support logical
@@ -72,13 +74,18 @@ Three user-facing template classes are provided:
 
    ``simd_mask<V, N, I>`` is a type alias for ``simd<V, N, I>::simd_mask``.
 
-3. ``where_expression<simd<V, N, I>>``
+3. ``where_expression``
 
-   The result of a ``where`` expression, used for masked assignment.
+   The result of a ``where`` expression, used for masked assignment. It is
+   only ever produced by calling ``where``; the concrete type is
+   ``detail::where_expression`` (an immutable view variant,
+   ``detail::const_where_expression``, arises when the selected value is a
+   temporary). See below for the assignment forms it supports.
 
-There is, in addition, a templated class ``detail::indirect_expression``
-that holds the result of an `indirect(...)` expression. These arise in
-gather and scatter operations, and are detailed below.
+There is, in addition, a templated class ``detail::indirect_indexed_expression``
+(and its contiguous variant ``detail::indirect_expression``) that holds the
+result of an `indirect(...)` expression. These arise in gather and scatter
+operations, and are detailed below.
 
 Implementation typemaps live in the ``simd_abi`` namespace, while concrete
 implementation classes live in ``detail``. A particular specialization
@@ -98,9 +105,11 @@ The maximum natively supported width for a scalar type *V* is recorded in
 Indirect expressions
 ^^^^^^^^^^^^^^^^^^^^
 
-An expression of the form ``indirect(p, k)`` or ``indirect(p, k, constraint)`` describes
+An expression of the form ``indirect(p, k, width)`` or
+``indirect(p, k, width, constraint)`` describes
 a sequence of memory locations based at the pointer *p* with offsets given by the
-``simd`` variable *k*. A constraint of type ``index_constraint`` can be provided, which
+``simd`` variable *k*; the shorter contiguous form is ``indirect(p, width)``.
+A constraint of type ``index_constraint`` can be provided, which
 promises certain guarantees on the index values in *k*:
 
 .. list-table::
@@ -304,6 +313,15 @@ Here and below, the value in lane *i* of a SIMD vector or mask *v* is denoted by
       - ``S&``
       - Equivalent to ``s=S(x)``.
 
+    * - ``sum(s)``
+      - ``V``
+      - Sum of all lanes of *s*.
+
+    * - ``assign(a, b)``
+      - ``void``
+      - Equivalent to ``a.copy_from(b)``, whether *a* is a temporary,
+        a ``where`` view or an ``indirect`` view.
+
     * - ``indirect(p, j)=t``
       - ``decltype(indirect(p, j))&``
       - Equivalent to ``t.copy_to(indirect(p, j))``.
@@ -328,6 +346,15 @@ The (non-const) index operator ``operator[]`` returns a proxy object of type ``S
 which writes the corresponding lane in the SIMD value on assignment, and has an
 implicit conversion to ``scalar_type``.
 
+``arbor::simd::width<S>()`` and ``arbor::simd::min_align<S>()`` give the
+number of lanes and the minimal load/store alignment in bytes of a
+SIMD-like type *S*, and ``arbor::is_simd<T>`` is a trait that is true
+precisely for the SIMD types; all three are generic helpers, not part of
+the implementation traits described below.
+
+A SIMD class *S* also names its base ``S::simd_base``, the class
+``detail::simd_impl<I>`` from which it derives.
+
 
 Class ``simd_mask``
 ^^^^^^^^^^^^^^^^^^^
@@ -348,7 +375,7 @@ In the following:
 * *m* and *q* are const objects of type ``simd_mask<V, N, I>``.
 * *u* is an object of type ``simd_mask<V, N, I>``.
 * *b* is a boolean value.
-* *q* is a pointer to ``bool``.
+* *w* is a pointer to ``bool``.
 * *y* is a const pointer to ``bool`` or a length *N* array of ``bool``.
 * *i* is of type ``int``.
 * *k* is of type ``unsigned long long``.
@@ -383,9 +410,9 @@ Note that ``simd_mask`` does not (currently) offer a masked pointer/array constr
       - Type
       - Description
 
-    * - ``m.copy_to(q)``
+    * - ``m.copy_to(w)``
       - ``void``
-      - Write the boolean value *m*\ `i`:sub: to ``q[i]`` for *i* = 0…*N*-1.
+      - Write the boolean value *m*\ `i`:sub: to ``w[i]`` for *i* = 0…*N*-1.
 
     * - ``u.copy_from(y)``
       - ``void``
@@ -459,7 +486,7 @@ form ``where(mask, simdvalue)``.
 
 In the following:
 
-* *W* stands for the class ``where_expression<simd<V, N, I>>``.
+* *W* stands for the type of the result of ``where(m, s)``: ``detail::where_expression`` when *s* is a modifiable SIMD value, ``detail::const_where_expression`` when *s* is a temporary or a masked expression.
 * *s* is a reference to a SIMD value of type ``simd<V, N, I>&``.
 * *t* is a SIMD value of type ``simd<V, N, I>``.
 * *m* is a mask of type ``simd<V, N, I>::simd_mask``.
@@ -481,28 +508,32 @@ In the following:
       - A proxy for masked-assignment operations.
 
     * - ``where(m, s)=t``
-      - ``void``
+      - ``W&``
       - Set *s*\ `i`:sub: to *t*\ `i`:sub: for *i* where *m*\ `i`:sub: is true.
 
     * - ``where(m, s)=x``
-      - ``void``
+      - ``W&``
       - Set *s*\ `i`:sub: to *x* for *i* where *m*\ `i`:sub: is true.
 
-    * - ``where(m, s).copy_to(p)``
-      - ``void``
-      - Set ``p[i]`` to *s*\ `i`:sub: for *i* where *m*\ `i`:sub: is true.
-
-    * - ``where(m, s).copy_to(indirect(p, j))``
-      - ``void``
-      - Set ``p[j[i]]`` to *s*\ `i`:sub: for *i* where *m*\ `i`:sub: is true.
-
-    * - ``where(m, s).copy_from(c)``
-      - ``void``
-      - Set *s*\ `i`:sub: to ``c[i]`` for *i* where *m*\ `i`:sub: is true.
-
-    * - ``where(m, s).copy_from(indirect(c, j))``
-      - ``void``
+    * - ``where(m, s)=indirect(c, j)``
+      - ``W&``
       - Set *s*\ `i`:sub: to ``c[j[i]]`` for *i* where *m*\ `i`:sub: is true.
+
+    * - ``where(m, s)=indirect(c, N)``
+      - ``W&``
+      - Set *s*\ `i`:sub: to *c*\ `i`:sub: for *i* where *m*\ `i`:sub: is true.
+
+    * - ``indirect(p, j)=where(m, s)``
+      - ``indirect_expression<V&>&``
+      - Write *s*\ `i`:sub: to ``p[j[i]]`` for *i* where *m*\ `i`:sub: is true.
+
+    * - ``indirect(p, N)=where(m, s)``
+      - ``indirect_expression<V&>&``
+      - Write *s*\ `i`:sub: to *p*\ `i`:sub: for *i* where *m*\ `i`:sub: is true.
+
+    * - ``s.copy_from(where(m, t))``
+      - ``void``
+      - Set *s*\ `i`:sub: to *t*\ `i`:sub: for *i* where *m*\ `i`:sub: is true, leaving the other lanes of *s* unchanged.
 
 
 Top-level functions
@@ -608,7 +639,8 @@ In the following:
 
     * - ``simd_cast<std::array<L, N>>(a)``
       - ``std::array<L, N>``
-      - Lane-wise cast of values in *a* to scalar type *L* in ``std::array<L, N>``.
+      - Copy lanes of *a* into a ``std::array<L, N>``; *L* must be the scalar
+        type of *a*.
 
     * - ``simd_cast<simd<L, N, J>>(a)``
       - ``simd<L, N, J>``
@@ -616,7 +648,12 @@ In the following:
 
     * - ``simd_cast<simd<L, N, J>>(r)``
       - ``simd<L, N, J>``
-      - Lane-wise cast of values in the ``std::array<K, N>`` value *r* to scalar type *L* in ``simd<L, N, J>``.
+      - Copy the values in the ``std::array<L, N>`` value *r* into
+        ``simd<L, N, J>``; *L* must be the scalar type of the destination.
+
+``simd_cast`` additionally broadcasts scalars, reads ``indirect(...)``
+expressions, assigns from ``where`` views (lanes not selected by the mask
+become zero) and casts between mask types.
 
 
 Implementation requirements
@@ -654,6 +691,7 @@ for masks associated with *C*:
         template <>
         struct simd_traits<C> {
             static constexpr unsigned width = N;
+            static constexpr unsigned min_align = alignof(archvec);
             using scalar_type = V;
             using vector_type = archvec;
             using mask_impl = M;
@@ -695,7 +733,7 @@ provide ``mask_copy_to``, ``mask_copy_from``, ``mask_element`` and
             static void mask_set_element(arch_vector& v, int i, bool x);
         };
 
-The ``simd_detial::generic<T, N>`` provides an example of a minimal
+The ``detail::generic<T, N>`` provides an example of a minimal
 implementation based on an ``arch_vector`` type of ``std::array<T, N>``.
 
 
@@ -748,6 +786,12 @@ a SIMD class of width *N* and value type *V*.
       - ``C::mask_impl::vector_type``
       - Underlying SIMD representation for masks.
 
+    * - ``C::min_align``
+      - ``unsigned``
+      - Minimal alignment in bytes of the underlying SIMD representation;
+        given by ``detail::simd_traits<C>::min_align``, which defaults to
+        ``alignof(vector_type)``.
+
     * - ``C::width``
       - ``unsigned``
       - The SIMD width *N*.
@@ -788,7 +832,7 @@ a SIMD class of width *N* and value type *V*.
       - Return a vector with values *v*\ `i`:sub: loaded from *c+i* wherever *m*\ `i`:sub: is true. *c* may be unaligned.
 
     * - ``C::copy_from_masked(u, c, m)``
-      - ``void``
+      - ``C::vector_type``
       - Return a vector with values *v*\ `i`:sub: loaded from *c+i* wherever *m*\ `i`:sub: is true, or equal to *u*\ `i`:sub:
         otherwise. *c* may be unaligned.
 
@@ -809,6 +853,11 @@ a SIMD class of width *N* and value type *V*.
     * - ``C::set_element(r, i, x)``
       - ``void``
       - Set value in lane *i* of *r* to *x*.
+
+    * - ``C::element0(v)``
+      - ``C::scalar_type``
+      - Value in lane 0 of *v*; cheaper than ``C::element(v, 0)`` where
+        extracting an arbitrary lane is expensive.
 
 .. rubric:: Gather and scatter
 
@@ -850,9 +899,11 @@ of type *J*, used only to disambiguate overloads.
       - ``void``
       - Write values *u*\ `i`:sub: to ``p[j[i]]`` for lanes *i* where *m*\ `i`:sub: is true.
 
-    * - ``C::compound_indexed_add(tag<J>{}, u, p, j, z)``
+    * - ``detail::compound_indexed_add(tag<J>{}, u, p, j, z)``
       - ``void``
-      - Update values ``p[j[i]] += u[i]`` for lanes *i*, subject to constraint *z*.
+      - Not an implementation member: a free function that updates
+        ``p[j[i]] += u[i]`` for lanes *i*, subject to constraint *z*, via
+        ``C::gather`` and ``C::scatter``.
 
 .. rubric:: Casting
 
@@ -884,7 +935,7 @@ of type *J*, used only to disambiguate overloads.
       - Type
       - Description
 
-    * - ``C::negate(v)``
+    * - ``C::neg(v)``
       - ``C::vector_type``
       - Lane-wise unary minus.
 
@@ -1028,7 +1079,7 @@ SIMD mask class.
       - ``void``
       - Set mask value *u*\ `i`:sub: to *b*.
 
-    * - ``C::mask_copy_to(v, q)``
+    * - ``C::mask_copy_to(v, w)``
       - ``void``
       - Write bool values to memory (unaligned).
 
@@ -1066,7 +1117,7 @@ SIMD mask class.
       - ``C::vector_type``
       - Lane-wise logical or.
 
-    * - ``C::select(m, v, w)``
+    * - ``C::ifelse(m, v, w)``
       - ``C::vector_type``
       - Lane-wise *m*? *v*: *w*.
 
@@ -1087,11 +1138,13 @@ Implementation of vector transcendental functions
 -------------------------------------------------
 
 When building with the Intel C++ compiler, transcendental
-functions on SIMD values in ``simd<double, 8, detail::avx512>``
+functions on SIMD values in ``simd<double, 8, simd_abi::avx512>``
 wrap calls to the Intel scalar vector mathematics library (SVML).
 
 Outside of this case, the functions *exp*, *log*, *expm1* and
-*exprelr* use explicit approximations as detailed below. The
+*exprelr* use explicit approximations as detailed below; *exprelr*
+has a hand-coded fast path only on SVE, and is otherwise derived
+from *expm1*. The
 algorithms follow those used in the
 `Cephes library <http://www.netlib.org/cephes/>`_, with
 some accommodations.

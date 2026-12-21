@@ -26,7 +26,7 @@ after discretisation into CVs, application of the FVM, and choosing an implicit
 Euler time step as
 
 .. math::
-   \left(\frac{\sigma_i C_i}{\Delta\,t} + \sum_{\delta(i, j)} a_{ij}\right)V_i^{k+1} - \sum_{\delta(i, j)} a_ij V_i^{k+1}
+   \left(\frac{\sigma_i C_i}{\Delta\,t} + \sum_{\delta(i, j)} a_{ij}\right)V_i^{k+1} - \sum_{\delta(i, j)} a_{ij} V_j^{k+1}
      = \frac{\sigma_i C_i}{\Delta\,t}V_i^k + \sigma_i I_i
 
 where :math:`\delta(i, j)` indicates whether two CVs are adjacent. It is written
@@ -54,14 +54,15 @@ ordering. This particular form of matrix is called a *Hines matrix*.
 CPU
 ---
 
-.. note:: See ``arbor/backends/multicore/matrix_state.hpp``:
+.. note:: See ``arbor/backends/multicore/cable_solver.hpp``:
 
-          * ``struct matrix_state``
-            * the ``matrix_state`` constructor sets up the static parts
-            * the dynamic part is found in ``assemble``
-            * the solver lives in ``solve``.
+          * ``struct cable_solver``
+            * the ``cable_solver`` constructor sets up the static parts
+            * the dynamic part and the solver both live in ``solve``
 
-The matrix solver proceeds in two phases: assembly and the actual solving. Since
+The matrix solver proceeds in two phases: assembly and the actual solving; on
+the CPU the two are fused into a single call (a private ``do_solve`` helper).
+Since
 we are working on cell groups, not individual cells, this is executed for each
 cell's matrix.
 
@@ -71,7 +72,8 @@ Assembly
 We store the matrix in compressed form, as its upper and main diagonals. The
 static parts -- foremost the main diagonal -- are computed once at construction
 time and stored. The dynamic parts of the matrix and the right-hand side of the
-equation are initialised by calling ``assemble``.
+equation are recomputed at the start of ``solve``, before any elimination has
+touched the diagonals.
 
 Solving
 ^^^^^^^
@@ -82,42 +84,55 @@ parent is simply the previous CV, we recover the Thomas algorithm.
 
 .. code:: c++
 
-  void hines(const arb_value_type* diagonal, // main diagonal
-             const arb_value_type* upper,    // upper diagonal
-                   arb_value_type* rhs,      // rhs / solution
-             const arb_index_type* parents,  // CV's parent
-             int N) {
+  // Solve the systems for all cells of a cell group in one pass; s holds
+  // the CV ranges of each cell, so cell idx covers [s[idx], s[idx+1]).
+  void do_solve(const arb_index_type* s, int ncells,
+                      arb_value_type* rhs,       // rhs / solution
+              const arb_value_type* diagonal,    // main diagonal
+              const arb_value_type* upper,       // upper diagonal
+              const arb_index_type* parents) {   // CV's parent
     // backward substitution
-    for (int i = N-1; i>0; --i) {
-      const auto parent  = parents[i];
-      const auto factor  = upper[parent] / diagonal[i];
-      diagonal[parent]  -= factor * upper[parent];
-      rhs[parent]       -= factor * rhs[i];
-    }
-    // solve root
-    b[0] = b[0] / d[0];
+    for (int idx = 0; idx < ncells; ++idx) {
+      auto lo = s[idx], hi = s[idx+1];
+      for (int i = hi-1; i>lo; --i) {
+        const auto parent  = parents[i];
+        const auto factor  = upper[i] / diagonal[i];
+        diagonal[parent]  -= factor * upper[i];
+        rhs[parent]       -= factor * rhs[i];
+      }
+      // solve root
+      rhs[lo] /= diagonal[lo];
 
-    // forward substitution
-    for(int i=1; i<N; ++i) {
-      const auto parent = parents[i];
-      rhs[i] -= upper[i] * rhs[parent];
-      rhs[i] /= diagonal[i];
+      // forward substitution
+      for(int i = lo+1; i<hi; ++i) {
+        const auto parent = parents[i];
+        rhs[i] -= upper[i] * rhs[parent];
+        rhs[i] /= diagonal[i];
+      }
     }
   }
+
+(The real code performs the same loop nest three times -- assembly of the
+diagonal and rhs, then the backward substitution, then the root and forward
+substitution -- so that the parts that can run over all cells without
+inter-cell dependencies are kept separate.)
 
 GPU
 ---
 
-.. note:: See ``arbor/backends/gpu/matrix_fine.hpp``:
+.. note:: See ``arbor/backends/gpu/matrix_state_fine.hpp``:
 
-          * ``struct matrix_state``
-            * the ``matrix_state`` constructor sets up the static parts
+          * ``struct matrix_state_fine``
+            * the ``matrix_state_fine`` constructor sets up the static parts
             * the dynamic part is found in ``assemble``
             * the solver lives in ``solve``.
 
-          There is a simple solver in ``arbor/backends/gpu/matrix_flat.hpp``,
-          which is only used to test/verify the optimised solver described
-          below.
+          The kernel launchers themselves are free functions in
+          ``arbor/backends/gpu/matrix_fine.hpp``. A simpler solver in
+          "flat" matrix layout (``assemble_matrix_flat`` and
+          ``solve_matrix_flat`` in ``matrix_assemble.cu`` and
+          ``matrix_solve.cu``) is retained in the tree, but currently has
+          no callers.
 
 The GPU implementation of the matrix solver is more complex to improve
 performance and make reasonable use of the hardware's capabilities.
