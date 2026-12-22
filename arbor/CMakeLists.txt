@@ -77,8 +77,6 @@ if(ARB_WITH_GPU)
         backends/gpu/matrix_solve.cu
         backends/gpu/shared_state.cu
         backends/gpu/forest.cpp
-        backends/gpu/stimulus.cu
-        backends/gpu/threshold_watcher.cu
         backends/gpu/rand.cpp
         memory/fill.cu
     )

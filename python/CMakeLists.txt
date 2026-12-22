@@ -26,13 +26,6 @@ set(pyarb_source
     units.cpp
 )
 
-set_property(SOURCE config.cpp PROPERTY COMPILE_DEFINITIONS ARB_BINARY="${CMAKE_INSTALL_BINDIR}"         APPEND)
-set_property(SOURCE config.cpp PROPERTY COMPILE_DEFINITIONS ARB_LIB="${CMAKE_INSTALL_LIBDIR}"            APPEND)
-set_property(SOURCE config.cpp PROPERTY COMPILE_DEFINITIONS ARB_DATA="${CMAKE_INSTALL_DATAROOTDIR}"      APPEND)
-set_property(SOURCE config.cpp PROPERTY COMPILE_DEFINITIONS ARB_CXX_COMPILER="${CMAKE_CXX_COMPILER}"     APPEND)
-set_property(SOURCE config.cpp PROPERTY COMPILE_DEFINITIONS ARB_PREFIX="${CMAKE_INSTALL_PREFIX}"         APPEND)
-set_property(SOURCE config.cpp PROPERTY COMPILE_DEFINITIONS ARB_PYTHON_LIB_PATH="${ARB_PYTHON_LIB_PATH}" APPEND)
-
 # compile the pyarb sources into an object library that will be
 # use by both the Python wrapper target (pyarb) and for the
 # unit tests of the C++ components in the Python wrapper.
@@ -101,6 +94,16 @@ set(ARB_PYTHON_LIB_PATH ${ARB_PYTHON_LIB_PATH_DEFAULT} CACHE PATH "path for inst
 message(VERBOSE "Python module installation path: ${ARB_PYTHON_LIB_PATH}")
 mark_as_advanced(FORCE ARB_PYTHON_LIB_PATH)
 
+# Build-time info about the installation, baked into config.cpp. The
+# ARB_PYTHON_LIB_PATH define must happen after its cache variable is set above,
+# otherwise a fresh configure would compile it in empty.
+set_property(SOURCE config.cpp PROPERTY COMPILE_DEFINITIONS ARB_BINARY="${CMAKE_INSTALL_BINDIR}"         APPEND)
+set_property(SOURCE config.cpp PROPERTY COMPILE_DEFINITIONS ARB_LIB="${CMAKE_INSTALL_LIBDIR}"            APPEND)
+set_property(SOURCE config.cpp PROPERTY COMPILE_DEFINITIONS ARB_DATA="${CMAKE_INSTALL_DATAROOTDIR}"      APPEND)
+set_property(SOURCE config.cpp PROPERTY COMPILE_DEFINITIONS ARB_CXX_COMPILER="${CMAKE_CXX_COMPILER}"     APPEND)
+set_property(SOURCE config.cpp PROPERTY COMPILE_DEFINITIONS ARB_PREFIX="${CMAKE_INSTALL_PREFIX}"         APPEND)
+set_property(SOURCE config.cpp PROPERTY COMPILE_DEFINITIONS ARB_PYTHON_LIB_PATH="${ARB_PYTHON_LIB_PATH}" APPEND)
+
 if(DEFINED SKBUILD_PROJECT_NAME)
   # Building wheel through scikit-build-core
   set(_python_module_install_path .)
@@ -110,7 +113,9 @@ endif()
 
 # generate type stubs and copy them to the expected places
 if(ARB_BUILD_PYTHON_STUBS)
-  find_program(PB11_STUBGEN NAMES pybind11-stubgen REQUIRED)
+  # Required by default; configure with -DARB_BUILD_PYTHON_STUBS=OFF to build
+  # the Python module without pybind11-stubgen installed.
+  find_program(PB11_STUBGEN NAMES pybind11-stubgen REQUIRED DOC "pybind11-stubgen executable, used to generate Python type stubs")
   add_custom_command(TARGET pyarb POST_BUILD
                      COMMAND
                        PYTHONPATH=${CMAKE_BINARY_DIR}/python:$ENV{PYTHONPATH} ${PB11_STUBGEN} -o ${CMAKE_BINARY_DIR}/stubs arbor

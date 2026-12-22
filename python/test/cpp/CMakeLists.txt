@@ -1,3 +1,9 @@
+# The py_unit test driver needs the googletest targets and the 'tests' target,
+# which are only defined when the top-level BUILD_TESTING option is on.
+if(NOT BUILD_TESTING)
+    return()
+endif()
+
 set(py_unit_sources
     # Currently empty: the s expression tests were moved, however keep this
     # open for the inevitable tests that will be written in the future.

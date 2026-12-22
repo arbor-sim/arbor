@@ -422,6 +422,12 @@ CMake ``ARB_WITH_PYTHON`` option:
 
 By default ``ARB_WITH_PYTHON=OFF``. When this option is turned on, a Python module called :py:mod:`arbor` is built.
 
+Type stubs for the module (used by editors and type checkers) are generated
+with ``pybind11-stubgen``, which by default is a requirement when configuring
+with Python support (``ARB_BUILD_PYTHON_STUBS=ON``). Install it with
+``pip install pybind11-stubgen``, or configure with
+``-DARB_BUILD_PYTHON_STUBS=OFF`` to build without stub generation.
+
 A specific version of Python can be set when configuring with CMake using the
 ``PYTHON_EXECUTABLE`` variable. For example, to use Python 3.11 installed on a Linux
 system with the executable in ``/usr/bin/python3.11``:
