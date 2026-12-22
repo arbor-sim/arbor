@@ -125,7 +125,7 @@ cmake_dependent_option(ARB_USE_GPU_RNG
 # CPU architecture. Recorded in installed target, for downstream dependencies
 # to use.
 # Useful, for example, when a user wants to compile with target-specific
-# optimization flag.spr
+# optimization flags.
 set(ARB_CXX_FLAGS_TARGET "" CACHE STRING "Optional additional flags for compilation")
 mark_as_advanced(FORCE ARB_CXX_FLAGS_TARGET)
 
@@ -164,7 +164,7 @@ option(ARB_WITH_PYTHON "enable Python front end" OFF)
 
 set(CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/cmake")
 include(GitSubmodule) # required for check_git_submodule
-include(ErrorTarget)  # reguired for add_error_target
+include(ErrorTarget)  # required for add_error_target
 
 # Add CUDA as a language if GPU support requested. (This has to be set early so
 # as to enable CUDA tests in generator expressions.)
@@ -595,7 +595,7 @@ if(ARB_WITH_GPU)
         target_compile_definitions(arbor-private-deps INTERFACE ARB_CUDA)
         target_compile_definitions(arborenv-private-deps INTERFACE ARB_CUDA)
     elseif(ARB_WITH_CUDA_CLANG)
-        # Transform cuda archtitecture list into clang cuda flags
+        # Transform cuda architecture list into clang cuda flags
         list(TRANSFORM CMAKE_CUDA_ARCHITECTURES PREPEND "--cuda-gpu-arch=sm_" OUTPUT_VARIABLE TMP)
         string(REPLACE ";" " " CUDA_ARCH_STR "${TMP}")
 
@@ -603,7 +603,7 @@ if(ARB_WITH_GPU)
         target_compile_options(arbor-private-deps INTERFACE $<$<COMPILE_LANGUAGE:CXX>:${clang_options_}>)
         target_compile_options(arborenv-private-deps INTERFACE $<$<COMPILE_LANGUAGE:CXX>:${clang_options_}>)
     elseif(ARB_WITH_HIP_CLANG)
-        # Transform hip archtitecture list into clang hip flags
+        # Transform hip architecture list into clang hip flags
         list(TRANSFORM ARB_HIP_ARCHITECTURES PREPEND "--offload-arch=" OUTPUT_VARIABLE TMP)
         string(REPLACE ";" " " HIP_ARCH_STR "${TMP}")
 
