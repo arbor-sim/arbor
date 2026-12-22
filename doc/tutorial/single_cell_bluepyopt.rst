@@ -123,7 +123,7 @@ In BluePyOpt, the above steps can be abbreviated using the ``read_acc`` function
 .. literalinclude:: ../../python/example/single_cell_bluepyopt_l5pc.py
    :language: python
    :dedent:
-   :lines: 20
+   :lines: 22
 
 Axon replacement
 ----------------
@@ -152,7 +152,7 @@ Then we can determine the parent of the axon root to join the replacement onto, 
    # load replacement morphology
    axon_replacement = arbor.load_component(
       cell_json['morphology']['replace_axon']).component
-   axon_replacement_st = replacement.to_segment_tree()
+   axon_replacement_st = axon_replacement.to_segment_tree()
 
    # pruned segment tree with axon replacement
    joined_st = pruned_st.join_at(
@@ -223,7 +223,7 @@ The final expression for the probe location on the morphology with axon-replacem
 
 .. code-block::
 
-   (restrict
+   (restrict-to
       (distal-translate
          (proximal (region "apic"))
          660)
@@ -235,7 +235,7 @@ For the following, we will add a label for this location as well as for the cent
 .. literalinclude:: ../../python/example/single_cell_bluepyopt_l5pc.py
    :language: python
    :dedent:
-   :lines: 13,24-28
+   :lines: 24-29
 
 
 The cable cell and protocols
@@ -248,21 +248,21 @@ To replicate the ``bAP`` protocol in BluePyOpt, we add a short stimulus centrall
 .. literalinclude:: ../../python/example/single_cell_bluepyopt_l5pc.py
    :language: python
    :dedent:
-   :lines: 30,32-34,38-40
+   :lines: 31-36,38-39
 
-The decor allows to further customise the discretisation for a subsequent simulation using :func:`arbor.decor.discretisation` as done in the :ref:`tutorial for a detailed single cell model <tutorialsinglecellswc>`. For brevity, we will use the default here except on the soma. As a next step, we create an :class:`arbor.cable_cell` using the morphology, label dictionary and decor.
+The discretisation of the cell can be further customised for a subsequent simulation by passing a :class:`cv_policy<arbor.cv_policy>` to the cell constructor, as done in the :ref:`tutorial for a detailed single cell model <tutorialsinglecellswc>`. For brevity, we will use the default here except on the soma. As a next step, we create an :class:`arbor.cable_cell` using the morphology, label dictionary, decor and CV policy.
 
 .. literalinclude:: ../../python/example/single_cell_bluepyopt_l5pc.py
    :language: python
    :dedent:
-   :lines: 42,44
+   :lines: 41-42,44-45
 
 Then, we can install a voltage probe on the apical dendrite.
 
 .. literalinclude:: ../../python/example/single_cell_bluepyopt_l5pc.py
    :language: python
    :dedent:
-   :lines: 46,48
+   :lines: 47-48
 
 
 To prepare the cable cell for simulation, we can either construct an instance of the :class:`arbor.single_cell_model` from the cable cell (shown in the simple-cell example) or - for more complicated use cases - define our own recipe. We will follow the latter for the layer-5 pyramidal cell. 
@@ -284,7 +284,7 @@ We can now run a simulation with
 .. literalinclude:: ../../python/example/single_cell_bluepyopt_l5pc.py
    :language: python
    :dedent:
-   :lines: 93-103
+   :lines: 93-102
 
 and visualise the voltage trace for the measurement on the apical dendrite of the layer-5 pyramidal cell that is available through ``sim.samples(handle)``. 
 

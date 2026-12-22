@@ -200,6 +200,24 @@ Class documentation
         Run the simulation from the current simulation time to :cpp:any:`tfinal`,
         with maximum time step size :cpp:any:`dt`.
 
+    **Communication:**
+
+    .. cpp:function:: time_type min_delay()
+
+        The minimum delay τ [ms] in the network.
+
+    .. cpp:function:: time_type max_epoch_length()
+
+        The maximal epoch length τ/2. The last epoch can be shortened if the
+        simulation length is not an integer multiple of τ/2.
+
+    .. cpp:function:: std::vector<spike_exchange_level> spike_exchange_levels() const
+
+        The levels of the neighbourhood spike exchange of this rank, given or
+        automatic, neighbourhoods first, far ranks last; empty for the default
+        exchange. See the :ref:`neighbourhood spike exchange <modelspikeexchange>`
+        documentation.
+
     **I/O:**
 
     .. cpp:function:: sampler_association_handle add_sampler(cell_member_predicate probeset_ids,\

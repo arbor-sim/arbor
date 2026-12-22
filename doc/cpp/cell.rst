@@ -152,6 +152,10 @@ cells and members of cell-local collections.
 
         Leaky-integrate and fire neuron.
 
+    .. cpp:enumerator:: adex
+
+        Adaptive exponential neuron.
+
     .. cpp:enumerator:: spike_source
 
         Proxy cell that generates spikes from a spike sequence provided by the user.
@@ -161,5 +165,6 @@ cells and members of cell-local collections.
         Proxy cell used for benchmarking.
 
 Internally, cells are bundled into structures deriving from
-
-.. cpp:class:: cell_group
+``cell_group``, an Arbor-internal type that is not part of the public
+API (the public description of a group of cells is
+:cpp:class:`arb::group_description`).

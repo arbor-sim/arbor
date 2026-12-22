@@ -30,11 +30,11 @@ three cells:
   **description** of the cell.
   ``Cell 0`` should be modelled as a :ref:`cable cell<modelcablecell>`, because cable cells allow complex dynamics such as ``hh``. This is referred to as
   the **kind** of the cell.
-- ``Cell 1``: Is a soma and a single dendrite, with ``passive`` dynamics everywhere.
+- ``Cell 1``: Is a soma and a single dendrite, with ``pas`` dynamics everywhere.
   It has a single synapse at the end of the dendrite labeled "synapse_1" and a gap
   junction mechanism in the middle of the soma labeled "gap_junction_1".
   This is the **description** of the cell. It's also a cable cell, which is its **cell kind**.
-- ``Cell 2``: Is a soma and a single dendrite, with ``passive`` dynamics everywhere.
+- ``Cell 2``: Is a soma and a single dendrite, with ``pas`` dynamics everywhere.
   It has a gap junction mechanism in the middle of the soma labeled "gap_junction_2".
   This is the **description** of the cell. It's also a cable cell, which is its **cell kind**.
 
@@ -100,7 +100,8 @@ The steps of building a simulation from a recipe are:
     the cells assigned to it to build a cost model.
     The ranks then coordinate to redistribute cells over MPI ranks so that
     each rank has a balanced workload. Finally, each rank groups its local
-    cells into :cpp:type:`arb::cell_group` s that balance the work over threads (and
+    cells into groups (described publicly by
+    :cpp:class:`arb::group_description`) that balance the work over threads (and
     GPU accelerators, if available).
 
 .. topic:: 2. Model building

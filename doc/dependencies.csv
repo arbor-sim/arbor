@@ -1,7 +1,7 @@
 Build option/target,Tool name,Minimum version,Notes,Update criteria
---,CMake,4.0.0,,"* Is available as a module on HPC systems
+--,CMake,3.31.0,,"* Is available as a module on HPC systems
 * When arbitrary changes in more recently released versions make supported"
---,C++ compiler,,C++17 support. See below,
+--,C++ compiler,,C++20 support. See below,
 --,GCC,14.0.0,,"* it is supported by the minimum version of CUDA.
 * it is available either by default or can be installed using standard package manager on the supported Linux versions."
 --,Clang,18.0,,
@@ -11,8 +11,8 @@ ARB_GPU,CUDA,12.0,,"* It is available on all of the target HPC systems (Piz Dain
 ARB_WITH_MPI,MPI,,Many MPI implementations are supported.,
 "ARB_WITH_MPI, ARB_WITH_PYTHON ",mpi4py,3.1.0,Minimum version depends on compatiblity with your Python and MPI versions. 3.1.0 is the first release to support Python > 3.8.,
 html,     .. literalinclude:: ../requirements.txt,,See ``doc/requirements.txt``,
-unit,googletest,1.12.1,CPM,
-bench,Google-benchmark,1.8.3,CPM,
+unit,googletest,1.18.0,CPM,
+bench,Google-benchmark,1.9.5,CPM,
 --,json,3.12.0,CPM,
 --,pugi,1.16,CPM,
 --,random123,1.14.0,CPM,
@@ -21,4 +21,5 @@ bench,Google-benchmark,1.8.3,CPM,
 --,units,0.13.1,CPM,
 --,unordered_dense,5.3.1,CPM,
 ARB_WITH_PYTHON,pybind11,3.1.0,CPM,
-ARB_WITH_PYTHON,Python,3.11,Python compatiblity is the range between the latest officially released point version and the minimum here specified.,"* it is not more advanced than the version specified by NEP 29."
+ARB_WITH_PYTHON,pybind11-stubgen,,Generates Python type stubs. Installed automatically for pip builds; disable with ARB_BUILD_PYTHON_STUBS=OFF.,
+ARB_WITH_PYTHON,Python,3.10,Python compatiblity is the range between the latest officially released point version and the minimum here specified.,"* it is not more advanced than the version specified by NEP 29."

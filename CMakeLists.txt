@@ -111,7 +111,7 @@ mark_as_advanced(FORCE ARB_BACKTRACE)
 # Specify GPU build type
 
 set(ARB_GPU "none" CACHE STRING "GPU backend and compiler configuration")
-set_property(CACHE PROPERTY STRINGS "none" "cuda" "cuda-clang" "hip")
+set_property(CACHE ARB_GPU PROPERTY STRINGS "none" "cuda" "cuda-clang" "hip")
 if(NOT ARB_GPU STREQUAL "none")
     set(ARB_USE_GPU_DEP ON)
 endif()
@@ -141,7 +141,7 @@ mark_as_advanced(ARB_CAT_VERBOSE)
 
 option(ARB_WITH_MPI "build with MPI support" OFF)
 
-option(ARB_WITH_PROFILING "enable Tracy profiling" OFF)
+option(ARB_WITH_PROFILING "enable profiling instrumentation" OFF)
 cmake_dependent_option(ARB_WITH_STACK_PROFILING "enable stack collection in profiling" OFF "ARB_WITH_PROFILING" OFF)
 cmake_dependent_option(ARB_WITH_MEMORY_PROFILING "enable memory in profiling" OFF "ARB_WITH_PROFILING" OFF)
 mark_as_advanced(FORCE ARB_WITH_STACK_PROFILING ARB_WITH_MEMORY_PROFILING)

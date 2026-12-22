@@ -11,6 +11,12 @@ Generate sorted time points.
 
     Opaque representation of a schedule.
 
+.. py:class:: schedule_base
+
+    Abstract base class of the schedule objects :class:`arbor.regular_schedule`,
+    :class:`arbor.explicit_schedule` and :class:`arbor.poisson_schedule`; any of
+    them is accepted wherever a schedule is expected.
+
 .. py:function:: regular_schedule(t0, dt, t1 = None);
 
     Regular schedule with start ``t0``, interval ``dt``, and optional end ``t1``.

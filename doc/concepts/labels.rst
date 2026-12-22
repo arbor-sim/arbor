@@ -265,7 +265,7 @@ Locset expressions
 
 .. label:: (on-branches pos:double)
 
-    The set of locations ``{(location b pos) | 0 ≤ b < nbranch-1}``.
+    The set of locations ``{(location b pos) | 0 ≤ b < nbranch}``.
 
     .. figure:: ../gen-images/on_branches_label.svg
       :width: 300
@@ -273,7 +273,7 @@ Locset expressions
 
       The set of locations at the midpoint of every branch, expressed as ``(on-branches 0.5)``.
 
-.. label:: (on-components pos:double)
+.. label:: (on-components pos:double reg:region)
 
     Points on each component of the region proportional to ``pos``.
 
@@ -386,14 +386,14 @@ Locset expressions
 
         (join (location 1 0.5) (location 2 0.1) (location 1 0.2) (location 4 0))
 
-.. label:: (interset lhs:locset rhs:locset [...locset])
+.. label:: (intersect lhs:locset rhs:locset [...locset])
 
-    Set intersection for two locsets, with duplicates removed and results sorted.
-    For example, the following:
+    Set intersection for two or more locsets, with duplicates removed and
+    results sorted. For example, the following:
 
     .. code-block:: lisp
 
-        (join
+        (intersect
             (join (location 1 0.5) (location 2 0.1) (location 1 0.2))
             (join (location 1 0.5) (location 4 0)))
 
@@ -401,9 +401,10 @@ Locset expressions
 
     .. code-block:: lisp
 
-        (join (location 1 0.2) (location 1 0.5) (location 2 0.1) (location 4 0))
+        (location 1 0.5)
 
-    Note that ``(location 1 0.5)`` occurs in both the sets, and occurs only once in the result.
+    Note that ``(location 1 0.5)`` is the only location that occurs in both
+    sets.
 
 .. label:: (sum lhs:locset rhs:locset [...locset])
 
@@ -660,7 +661,8 @@ Region expressions
 
 .. label:: (difference lhs:region rhs:region)
 
-    The intersection of two regions.
+    The set difference of two regions, i.e., the part of ``lhs`` that does not
+    intersect with ``rhs``.
 
     .. figure:: ../gen-images/difference_label.svg
       :width: 900
@@ -690,15 +692,20 @@ Region expressions
 
 .. label:: (z-dist-from-root-lt dist:real), (z-dist-from-root-le dist:real), (z-dist-from-root-gt dist:real) and (z-dist-from-root-ge dist:real)
 
-    All points ``p`` of the morphology such that ``p``'s z-coordinate is less
-    than, less than or equal, greater than, or greater than or equal to
-    ``dist``.
+    All points ``p`` of the morphology whose distance from the root along the
+    z-axis, ``|z(p) − z(root)|``, is less than, less than or equal, greater
+    than, or greater than or equal to ``dist`` respectively.
 
 
 .. _labels-iexpr:
 
 Inhomogeneous Expressions
 ~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. label:: (iexpr name:string)
+
+    Reference to a named inhomogeneous expression: evaluates the expression
+    defined by the ``iexpr-def`` of that name in the label dictionary.
 
 .. label:: (scalar value:real)
 

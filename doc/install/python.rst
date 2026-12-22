@@ -6,7 +6,7 @@ Python Installation
 Arbor's Python API will be the most convenient interface for most users.
 
 .. note::
-    Arbor requires Python version 3.7 and later. It is advised that you update ``pip`` as well.
+    Arbor requires Python version 3.10 and later. It is advised that you update ``pip`` as well.
     We strongly encourage using ``pip`` to install Arbor.
     
     To get help in case of problems installing with pip, run pip with the ``--verbose`` flag, and attach the output
@@ -67,7 +67,7 @@ If you want to work on Arbor's code, you can get a copy of our repo and point `p
 .. code-block:: bash
 
     # get your copy of the Arbor source
-    git clone https://github.com/arbor-sim/arbor.git --recursive
+    git clone https://github.com/arbor-sim/arbor.git
     # make your changes and then instruct pip to build and install the local source
     pip install ./arbor/
 
@@ -100,6 +100,10 @@ The following flags can be used to configure the installation:
   default is ``native``. See `the GNU GCC documentation
   <https://gcc.gnu.org/onlinedocs/gcc/x86-Options.html>`_ for a full list of
   options.
+* ``ARB_BUILD_PYTHON_STUBS=<ON|OFF>``: Generate Python type stubs with
+  ``pybind11-stubgen``, which ``pip`` builds install automatically as part of
+  the build. On by default when the Python interface is enabled; set ``OFF``
+  to skip stub generation. See :ref:`install-python`.
 
 .. note::
 

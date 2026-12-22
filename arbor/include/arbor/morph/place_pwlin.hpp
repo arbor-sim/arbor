@@ -17,7 +17,8 @@ struct place_pwlin_data;
 struct ARB_ARBOR_API place_pwlin {
     // With with_index set, build a spatial index over the placed segments that
     // closest() uses to avoid scanning all of them. Results are unchanged; the
-    // index costs about as much to build as one scan, so it pays for itself only
+    // index costs about as much to build as a few dozen full-scan queries (the
+    // ratio grows with the number of segments), so it pays for itself only
     // when a place_pwlin answers many queries.
     explicit place_pwlin(const morphology& m, const isometry& iso = isometry{}, bool with_index = false);
 

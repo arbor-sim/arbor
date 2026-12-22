@@ -33,40 +33,55 @@ Decorations are described by a **decor** object in Arbor. It provides facilities
 
 .. note::
 
-   All methods on decor objects (``paint``, ``place``, and ``set_default``)
-   return a reference to the objects so you can chain them together. This saves
-   some repetition. You can break long statements over multiple lines, but in
-   Python this requires the use of continuation lines ``\`` or wrapping the whole
-   expression into parentheses.
+   In C++, all methods on decor objects (``paint``, ``place``,
+   ``set_default``, …) return a reference to the object, so you can chain them
+   together.
+
+   In Python, ``paint`` and ``place`` return the decor itself and chain in the
+   same way, while ``set_property`` and ``set_ion`` return a new decor, so
+   either call them as statements or assign their result. You can break long
+   statements over multiple lines, but in Python this requires the use of
+   continuation lines ``\`` or wrapping the whole expression into parentheses.
 
 Physical quantities
 -------------------
 
 As noted in the discussion of :ref:`quantities and units <units>`, parameters
-assigned to cable cells must have the correct unit, be a finite number
-(excluding `nan` or `inf`), or the simulation construction step will raise a
-runtime error. Further, a subset of quantities is subject to additional
-constraints. These do not, on their own, guarantee a numerically correct
-simulation, but Arbor does not impose limits towards the physiologically
-sensible value ranges (coarse ranges are given below).
+assigned to cable cells must have the correct unit, and unit violations as well
+as out-of-range values raise an error right away, while the cell is being
+decorated. Additional sanity checks run later, when the cell is discretised at
+simulation construction: resolved default values must be finite and usable, and
+temperature and capacitance must be positive on non-trivial cables. A subset of
+quantities is subject to the constraints below. These do not, on their own,
+guarantee a numerically correct simulation, but Arbor does not impose limits
+towards the physiologically sensible value ranges (coarse ranges are given
+below).
 
 .. csv-table:: Constraints and units of parameters
    :widths: 15, 20, 10, 15
 
    **quantity**, **unit**, **constraints**, **typical values**
-   Temperature :math:`T`, Kelvin, :math:`T \geq 0`, :math:`270-310 K`
-   Concentration :math:`X`, Molar, :math:`X > 0` ``*``, :math:`0.001-600 mM`
+   Temperature :math:`T`, Kelvin, :math:`T > 0`, :math:`270-310 K`
+   Concentration :math:`X`, Molar, internal :math:`X \geq 0` ``*``; external :math:`X > 0`, :math:`0.001-600 mM`
    Capacitance :math:`c`, Farad per unit area, :math:`c > 0`, :math:`0.005-0.02 F/m^2`
    Resistivity :math:`r`, Ohm :math:`\times` unit length, :math:`r > 0`, :math:`30–200 \Omega\cdot cm`
-   Diffusivity :math:`d`, unit area per unit time, :math:`d \geq 0`, :math:`10^{-11}-10^{-9}m^2/s`
+   Diffusivity :math:`d`, unit area per unit time, :math:`d \geq 0` ``†``, :math:`10^{-11}-10^{-9}m^2/s`
    Potential :math:`U`, Volt, --, :math:`-100-60mV`
-   Charge :math:`Z`, fundamental charge, :math:`Z \in \mathbb{N}`, :math:`-2-+2`
+   Charge :math:`Z`, fundamental charge, :math:`Z \in \mathbb{Z}` ``‡``, :math:`-2-+2`
 
 In particular, extremely low conductivities/capacitances less than the order of
 :math:`10^{-300}` can lead to instability in the solver.
 
-``*`` If for example the Nernst mechanism is used concentrations must be
-strictly positive, we do allow this edgecase, though.
+``*`` External concentrations must be strictly positive; internal ones may be
+zero. With the Nernst reversal-potential mechanism, internal concentrations
+must be strictly positive as well.
+
+``†`` A diffusivity of zero is accepted, but any ion for which diffusion is
+modelled needs a strictly positive global or cell default, which is checked at
+discretisation.
+
+``‡`` Negative valences (e.g. for Cl⁻) are allowed; Arbor only checks that the
+charge given for an ion agrees with the charge requested by its mechanisms.
 
 .. _cablecell-paint:
 
@@ -129,7 +144,7 @@ specialised on specific regions.
 
 .. note::
 
-    In Python, the :py:class:`decor` interface provides the :py:func:`decor.set_properties` method
+    In Python, the :py:class:`decor` interface provides the :py:func:`decor.set_property` method
     for setting cell-wide defaults for properties, and the
     :py:meth:`decor.paint` interface for overriding properties on specific regions.
 
@@ -142,10 +157,10 @@ specialised on specific regions.
         decor = arbor.decor()
 
         # Set cell-wide properties that will be applied by default to the entire cell.
-        decor.set_properties(Vm=-70 * U.mV,
-                             cm=0.02 * U.F / U.m2,
-                             rL=30 * U.Ohm * U.cm,
-                             tempK=30 * U.celsius) # or 303.15 K
+        decor.set_property(Vm=-70 * U.mV,
+                           cm=0.02 * U.F / U.m2,
+                           rL=30 * U.Ohm * U.cm,
+                           tempK=30 * U.Celsius) # or 303.15 K
 
         # Override specific values on regions named "soma" and "axon".
         decor.paint('"soma"', Vm=-50 * U.mV, cm=0.01 * U.F / U.m2, rL=35 * U.Ohm * U.cm)
@@ -344,7 +359,7 @@ concentration and ``ß`` the diffusivity constant.
 .. code-block:: Python
 
     decor = arbor.decor()
-    decor.set_ion('ca', diff=23.0 * U.mV)
+    decor.set_ion('ca', diff=23.0 * U.m2/U.s)
     decor.paint('"region"', 'ca', diff=42.0 * U.m2/U.s)
 
 Be aware of the consequences of setting ``ß > 0`` only in some places, namely
@@ -476,17 +491,18 @@ constant stimuli and constant amplitude stimuli restricted to a fixed time inter
 .. code-block:: Python
 
     # Constant stimulus, amplitude 10 nA.
-    decor.place('(root)', arbor.i_clamp(10))
+    decor.place('(root)', arbor.i_clamp(10 * U.nA))
 
     # Constant amplitude 10 nA stimulus at 20 Hz, with initial phase of π/4 radians.
-    decor.place('(root)', arbor.i_clamp(10, frequency=0.020, phase=math.pi/4))
+    decor.place('(root)', arbor.i_clamp(10 * U.nA, frequency=0.020 * U.kHz, phase=(math.pi/4) * U.rad))
 
     # Stimulus at 1 kHz, amplitude 10 nA, for 40 ms starting at t = 30 ms.
-    decor.place('(root)', arbor.i_clamp(30, 40, 10, frequency=1))
+    decor.place('(root)', arbor.i_clamp(30 * U.ms, 40 * U.ms, 10 * U.nA, frequency=1 * U.kHz))
 
     # Piecewise linear stimulus with amplitude ranging from 0 nA to 10 nA,
     # starting at t = 30 ms and stopping at t = 50 ms.
-    decor.place('(root)', arbor.i_clamp([(30, 0), (37, 10), (43, 8), (50, 0)]))
+    decor.place('(root)', arbor.i_clamp([(30 * U.ms, 0 * U.nA), (37 * U.ms, 10 * U.nA),
+                                         (43 * U.ms, 8 * U.nA), (50 * U.ms, 0 * U.nA)]))
 
 
 .. _cablecell-probes:

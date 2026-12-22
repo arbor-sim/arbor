@@ -93,6 +93,7 @@ dist
 .ccls-cache
 .direnv
 _skbuild
+.venv
 
 # generated image files by Python examples
 python/example/*.svg
@@ -111,4 +112,5 @@ results
 
 /_deps/
 /install-*
+/build-*
 /.projectile-cache.eld

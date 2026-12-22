@@ -660,12 +660,12 @@ Two common editing operations are provided
   - ``r`` is the subtree of ``t`` that has the segment ``i`` at its root
   - ``l`` is ``t`` with the segment ``i`` and its children removed
 
-  The id ``i`` must be a valid id in ``t`` or ``mnpos`` in which case ``l == t``
-  and ``r = {}``.
+  The id ``i`` must be a valid id in ``t`` and not ``mnpos``; otherwise an
+  ``invalid_segment_parent`` error is raised.
 - ``join_at(t, i, o) -> j`` Given two segment trees ``t`` and ``o``, attach ``o`` to
   ``t`` such that the segment in ``t`` identified by ``i`` is the parent of
-  ``o``. The id ``i`` must be valid in ``t`` and not ``mnpos`` (else ``t`` would
-  have two root segments).
+  ``o``. The id ``i`` must be valid in ``t``, or ``mnpos``, in which case the
+  root of ``o`` becomes a second root of the resulting tree.
 
 Note that ``join_at`` and ``split_at`` are inverse to each other.
 

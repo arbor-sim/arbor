@@ -58,7 +58,7 @@ The :gen:`gid` of a cell is also used to determine its cell :ref:`kind
 Cell kind
 ---------
 
-.. table:: The 4 types of cells supported by Arbor
+.. table:: The 5 types of cells supported by Arbor
 
     ========================  ===========================================================
     Cell Kind                 Description
@@ -67,6 +67,7 @@ Cell kind
     **LIF cell**              Leaky integrate-and-fire neuron.
     **Spiking cell**          Proxy cell that generates spikes.
     **Benchmark cell**        Proxy cell used for benchmarking (developer use only).
+    **AdEx cell**             Adaptive exponential point neuron.
     ========================  ===========================================================
 
 .. _modelcablecell:
@@ -78,7 +79,7 @@ Cell kind
 
    1. Spike exchange over a :ref:`connection <modelconnections>` with fixed latency.
       Cable cells can *receive* spikes from any kind of cell and can be a *source* of spikes
-      to cells that have target sites (i.e. *cable* and *lif* cells).
+      to cells that have target sites (i.e. *cable*, *lif*, and *adex* cells).
    2. Direct electrical coupling between two cable cells via :ref:`gap junctions <modelgapjunctions>`.
 
 .. _modellifcell:
@@ -90,7 +91,7 @@ Cell kind
 
    LIF cells can only interact with other cells via spike exchange over a
    :ref:`connection <modelconnections>` where they can receive spikes from any kind of cell, and can
-   be a *source* of spikes to cells that have target sites (i.e. *cable* and *lif* cells).
+   be a *source* of spikes to cells that have target sites (i.e. *cable*, *lif*, and *adex* cells).
 
 .. _modelspikecell:
 
@@ -101,7 +102,7 @@ Cell kind
 
    Spiking Cells can only interact with other cells via spike exchange over a
    :ref:`connection <modelconnections>` where they be a *source* of spikes to cells that have target sites
-   (i.e. *cable* and *lif* cells), but they can not *receive* spikes.
+   (i.e. *cable*, *lif*, and *adex* cells), but they can not *receive* spikes.
 
 .. _modelbenchcell:
 
@@ -109,6 +110,16 @@ Cell kind
 
    Benchmark cells are proxy cells used for benchmarking and used by developers to benchmark the spike
    exchange and event delivery infrastructure.
+
+.. _modeladexcell:
+
+5. **AdEx Cells**
+
+   AdEx cells are :term:`single-compartment <control volume>` adaptive exponential
+   point neurons. Like LIF cells, they can only interact with other cells via
+   spike exchange over a :ref:`connection <modelconnections>` where they can
+   receive spikes from any kind of cell, and can be a *source* of spikes to
+   cells that have target sites. See :ref:`adexcell`.
 
 .. _modelcelldesc:
 
@@ -133,6 +144,10 @@ It details everything needed to build a cell. The degree of detail differs accor
 4. **Benchmark Cells**
 
    See :ref:`benchcell`.
+
+5. **AdEx Cells**
+
+   See :ref:`adexcell`.
 
 API
 ---

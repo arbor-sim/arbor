@@ -14,15 +14,15 @@ The arbor-components and meta-data
 ----------------------------------
 .. currentmodule:: arbor
 
-.. py:class:: meta_data
+.. py:class:: component_meta_data
 
    .. py:attribute:: string version
 
       Stores the version of the format being used.
 
-.. py:class:: cable_cell_component
+.. py:class:: cable_component
 
-   .. py:attribute:: meta_data meta
+   .. py:attribute:: component_meta_data meta_data
 
       Stores meta-data pertaining to the description of a cable cell component.
 
@@ -33,48 +33,56 @@ The arbor-components and meta-data
 Reading and writing arbor-components
 ------------------------------------
 
-.. py:function:: load_component(filename)
+.. py:function:: load_component(filename_or_descriptor)
 
-   Load :class:`cable_cell_component` (decor, morphology, label_dict, cable_cell) from file.
+   Load :class:`cable_component` (decor, morphology, label_dict, cable_cell) from file.
 
-   :param str filename: the name of the file containing the component description.
-   :rtype: :class:`cable_cell_component`
+   :param filename_or_descriptor: the name of the file containing the component
+     description, or an open file object to read from.
+   :rtype: :class:`cable_component`
 
-.. py:function:: write_component(comp, filename)
+.. py:function:: write_component(object, filename_or_descriptor)
 
-   Write the :class:`cable_cell_component` to file.
+   Write the :class:`cable_component` to file.
 
-   :param cable_cell_component comp: the component to be written to file.
-   :param str filename: the name of the file.
+   :param cable_component object: the component to be written.
+   :param filename_or_descriptor: the name of the file, or an open file object to
+     write to.
 
-.. py:function:: write_component(dec, filename)
+   .. Note::
+
+      Decorations placed without a label (for example ``decor.place(locset,
+      i_clamp)``) cannot be written: the writer requires the placement label and
+      raises an internal error without it.
+
+.. py:function:: write_component(object, filename_or_descriptor)
    :noindex:
 
    Write the :class:`decor` to file. Use the most recent version of the cable cell format to construct the metadata.
 
-   :param decor dec: the decor to be written to file.
-   :param str filename: the name of the file.
+   :param decor object: the decor to be written to file.
+   :param filename_or_descriptor: the name of the file, or an open file object to write to.
 
-.. py:function:: write_component(dict, filename)
+.. py:function:: write_component(object, filename_or_descriptor)
    :noindex:
 
    Write the :class:`label_dict` to file. Use the most recent version of the cable cell format to construct the metadata.
 
-   :param label_dict dict: the label dictionary to be written to file.
-   :param str filename: the name of the file.
+   :param label_dict object: the label dictionary to be written to file.
+   :param filename_or_descriptor: the name of the file, or an open file object to write to.
 
-.. py:function:: write_component(morpho, filename)
+.. py:function:: write_component(object, filename_or_descriptor)
    :noindex:
 
    Write the :class:`morphology` to file. Use the most recent version of the cable cell format to construct the metadata.
 
-   :param morphology morpho: the morphology to be written to file.
-   :param str filename: the name of the file.
+   :param morphology object: the morphology to be written to file.
+   :param filename_or_descriptor: the name of the file, or an open file object to write to.
 
-.. py:function:: write_component(cell, filename)
+.. py:function:: write_component(object, filename_or_descriptor)
    :noindex:
 
    Write the :class:`cable_cell` to file. Use the most recent version of the cable cell format to construct the metadata.
 
-   :param cable_cell cell: the cable_cell to be written to file.
-   :param str filename: the name of the file.
+   :param cable_cell object: the cable_cell to be written to file.
+   :param filename_or_descriptor: the name of the file, or an open file object to write to.

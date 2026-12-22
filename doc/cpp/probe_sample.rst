@@ -398,9 +398,9 @@ will be passed to a sampler function or function object:
     .. code-block:: cpp
 
             struct probe_metadata {
-                cell_address_type id;  // probeset id
-                unsigned index;        // index of probe source within those supplied by probeset id
-                std::size_t width = 0; // count of sample _columns_
+                cell_address_type id;  // probe id
+                unsigned index;        // index of probe source within those supplied by probe id
+                std::size_t width;     // width ie count of meta items
                 util::any_ptr meta;    // probe-specific metadata
             };
 

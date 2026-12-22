@@ -90,9 +90,15 @@ mechanisms in the default catalogue are:
   **NB** This is not meant to be used directly, rather attach it to an ion species using ``set_ion``.
 - ``inject``: Inject (signalling) ions, e.g. Ca++ (:ref:`point mechanism
   <mechanisms-point>`).
+- ``inject_norm_amount``: Inject (signalling) ions, with the spike-delivered amount
+  scaled by the compartment area before it reaches the ion (:ref:`point mechanism
+  <mechanisms-point>`).
+- ``inject_norm_concentration``: Inject (signalling) ions, with the spike-delivered
+  amount scaled by compartment area and volume, so it delivers a concentration
+  change (:ref:`point mechanism <mechanisms-point>`).
 - ``decay``: Exponential decay of ions (:ref:`density mechanism
   <mechanisms-density>`).
-- ``expsyn_cur``: Exponential current-based synapse (:ref:`point mechanism
+- ``expsyn_curr``: Exponential current-based synapse (:ref:`point mechanism
   <mechanisms-point>`).
 - ``expsyn_stdp``: Exponential synapse with online STDP (:ref:`point mechanism
   <mechanisms-point>`).
@@ -115,9 +121,14 @@ Two catalogues are provided that collect mechanisms associated with specific pro
 A fourth catalogue ``stochastic_catalogue`` provides mechanisms expressed as stochastic differential
 equations:
 
-* *ou_input* Synapse mechanism that can stochastically account for a population of *ou_input*
-  synapses.  The mechanism is similar to *expsyn_curr* but with the exponential decay being subject
-  to noise due to an Ornstein-Uhlenbeck process.
+* *ou_input* Input current driven by an Ornstein-Uhlenbeck process, modelling the
+  summed input of a population of synapses (:ref:`point mechanism <mechanisms-point>`).
+  The current obeys dI/dt = −(I−μ)/τ + σ·√(2/τ)·W for mean ``mu``, volatility ``sigma``
+  and relaxation time ``tau``; a spike of non-negative weight starts the process at the
+  mean, a spike of negative weight switches it off.
+* *calcium_based_synapse* Structural plasticity synapse whose efficacy follows the
+  pre-synaptic calcium concentration, with two stable states (DOWN and UP), after
+  Graupner & Brunel (PNAS 109(10), 2012) (:ref:`point mechanism <mechanisms-point>`).
 
 
 .. _mechanisms_dynamic:
@@ -191,7 +202,7 @@ with the following parameters:
 
 * *Name*: ``"pas"``.
 * *Global parameter*: reversal potential ``e``, default ``-70 mV``.
-* *Range parameter*: conductance ``g``, default 0.``001 S⋅cm⁻²``.
+* *Range parameter*: conductance ``g``, default ``0.001 S⋅cm⁻²``.
 
 The following example mechanism descriptions for our passive mechanism show that
 parameters and ion species dependencies only need to be specified when they
@@ -199,8 +210,8 @@ differ from their defaults:
 
 * ``density("pas")``: the passive mechanism with default parameters.
 * ``density("pas/e=-80")``: derive a new passive mechanism with a non-default value for the global parameter.
-* ``density("pas", {{"g": 0.005}})``: passive mechanism with a new a non-default range parameter value.
-* ``density("pas/e=-80", {{"g": 0.005}})``: derive a new passive mechanism that overrides both
+* ``density("pas", {{"g", 0.005}})``: passive mechanism with a non-default range parameter value.
+* ``density("pas/e=-80", {{"g", 0.005}})``: passive mechanism with a derived name that overrides both the global and the range parameter.
 * ``density("pas", {{"e", -80}, {"g": 0.005}})``: for convenience evaluates to the same as before.
 
 Arbor does not allow two identical density mechanism to cover the same region on

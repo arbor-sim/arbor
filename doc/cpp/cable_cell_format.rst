@@ -25,10 +25,15 @@ The arbor-components and meta-data
 .. cpp:type:: template <typename T> parse_hopefully = arb::util::expected<T, cableio_parse_error>
 
    ``arborio::cableio_parse_error`` is derived from ``arb::arbor_exception`` which in turn is derived
-   from ``std::runtime_error``. It contains information about the ``line`` and ``position`` of an encountered
-   error in a document.
+   from ``std::runtime_error``; the line and column of the encountered error are formatted
+   into the ``what()`` message, but are not exposed as separate accessors.
 
    ``arb::util::expected`` contains either an object of type ``T`` or an error object.
+
+.. cpp:function:: std::string acc_version()
+
+   Returns the version string of the format implemented by this version of
+   ``arborio``, currently ``0.10-dev``.
 
 .. cpp:class:: meta_data
 
@@ -68,6 +73,11 @@ Writing arbor-components
 .. cpp:function:: std::ostream& write_component(std::ostream&, const cable_cell_component&)
 
    Writes the :cpp:class:`cable_cell_component` object to the given ``std::ostream``.
+
+   .. Note::
+
+      Decorations placed without a label cannot be written: the writer requires the
+      placement label and raises an internal error without it.
 
 .. cpp:function:: std::ostream& write_component(std::ostream& o, const arb::decor& x, const meta_data& m = {})
 

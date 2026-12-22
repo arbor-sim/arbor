@@ -447,8 +447,9 @@ zero-length components as a result of such discontinuities.
 
       With ``with_index`` set, build a bounding-volume index over the placed
       segments, which :cpp:func:`closest` then searches instead of scanning every
-      segment. The answers are the same either way. Building the index costs
-      about as much as seven scans, so it is worth it only for a placement that
+      segment. The answers are the same either way. Building the index costs as
+      much as answering a few dozen full-scan queries (the ratio grows with the
+      number of segments), so it is worth it only for a placement that
       answers many queries, and it is worth remembering that the index belongs
       to one object: placements constructed separately have separate indexes.
 

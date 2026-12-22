@@ -41,9 +41,11 @@ Definitions
 
     probeset id
         A designator for a probeset as specified by a recipe. The ``probeset id``
-        is a :py:class:`~arbor.cell_member` referring to a specific cell by gid, and
-        the index into the list of probeset addresses returned by the recipe for
-        that gid.
+        is a ``cell_address_type`` referring to a specific cell by
+        gid and to a specific probeset on that cell by its ``tag``: the label of
+        the region or locset that was used to request the probes, i.e. the
+        ``tag`` field of the probe request returned by the recipe for that gid.
+        In Python, sample dictionaries are keyed by the ``(gid, tag)`` pair.
 
     metadata
         Each probe has associated metadata describing, for example, the location

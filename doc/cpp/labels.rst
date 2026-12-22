@@ -340,6 +340,11 @@ multisets of point-like locations. These are used in ``place`` operations.
 
     Set of locations in the locset with duplicates removed, i.e. the support of the input multiset)
 
+.. cpp:function:: locset unique(locset)
+
+    Collapse coincident points, i.e. the ends of parent segments onto the
+    beginnings of their children, then remove duplicates.
+
 Inhomogeneous Expressions
 -------------------------
 

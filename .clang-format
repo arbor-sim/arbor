@@ -1,0 +1,48 @@
+IndentWidth: 4
+AlignConsecutiveAssignments: Consecutive
+AlignArrayOfStructures: Right
+AlignOperands: AlignAfterOperator
+KeepEmptyLinesAtEOF: false
+KeepEmptyLinesAtTheStartOfBlocks: false
+MaxEmptyLinesToKeep: 1
+---
+Language: Cpp
+Standard: c++20
+ColumnLimit: 100
+DerivePointerAlignment: false
+PointerAlignment: Left
+QualifierAlignment: Left
+# BreakBeforeBraces: Custom
+BreakAfterOpenBracketFunction: false
+BreakAfterOpenBracketBracedList: false
+BreakAfterOpenBracketLoop: false
+BraceWrapping:
+   BeforeElse: true
+BinPackParameters: OnePerLine
+BinPackArguments: OnePerLine
+BinPackLongBracedList: true
+InsertNewlineAtEOF: true
+FixNamespaceComments: true
+AllowShortIfStatementsOnASingleLine: OnlyFirstIf
+AllowShortBlocksOnASingleLine: true
+AllowShortFunctionsOnASingleLine: true
+AllowShortLoopsOnASingleLine: true
+SpaceBeforeAssignmentOperators: true
+SpaceBeforeCaseColon: false
+SpaceBeforeParens: ControlStatements
+SpaceBeforeRangeBasedForLoopColon: false
+SpaceBeforeInheritanceColon: false
+SpacesInAngles: Never
+SpacesInParens: Never
+LambdaBodyIndentation: Signature
+AllowShortLambdasOnASingleLine: true
+IndentAccessModifiers: false
+IntegerLiteralSeparator:
+    Binary: 4
+    Decimal: 3
+    Hex: 2
+NamespaceIndentation: None
+Cpp11BracedListStyle: FunctionCall
+BreakTemplateDeclarations: true
+BreakBeforeCloseBracketBracedList: false
+BreakAfterReturnType: ExceptShortType

@@ -18,7 +18,9 @@ To build a simulation, the following is needed:
   cells to groups one to one; each group is assigned to a thread from the context.
 * An :ref:`execution context <modelcontext>` used to execute the simulation. If
   not given, the default context will be used, which allocates one thread, one
-  process (MPI task), and no GPU.
+  process (MPI task), and no GPU. In Python, the argument-free ``arbor.context()``
+  differs: it allocates one thread per core — or as many as ``ARBENV_NUM_THREADS``
+  requests — and uses a GPU when one is available.
 
 Configuring data extraction
 ---------------------------

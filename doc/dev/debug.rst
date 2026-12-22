@@ -11,7 +11,7 @@ setting ``ARB_BACKTRACE=ON``. Beware that this requires the ``Boost``
 libraries to be installed on your system. This will cause the following
 additions to Arbor's behaviour:
 
-1. Failed assertions via ``asb_assert`` will print the corresponding stacktrace.
+1. Failed assertions via ``arb_assert`` will print the corresponding stacktrace.
 2. All exceptions deriving from ``arbor_exception`` and ``arbor_internal_error``
    will have stacktraces attached in the ``where`` field.
 3. Python exceptions derived from these types will add that same stacktrace

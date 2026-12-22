@@ -207,4 +207,32 @@ Cable cell decoration
 
       :param quantity f: must be convertible to frequency; gives a sine current if not zero
       :param quantity phase: must be convertible to radians, phase shift of sine.
+
+.. class:: int_concentration
+
+    A painted or defaulted initial internal ion concentration, as produced by
+    ``arbor.int_concentration(ion, value)`` and as reported by
+    :meth:`arbor.decor.paintings` and :meth:`arbor.decor.defaults`.
+
+    .. attribute:: ion
+
+        The ion species (read-only).
+
+    .. attribute:: value
+
+        The concentration value in units of mM (read-only).
+
+    .. attribute:: quantity
+
+        The concentration as a unit-carrying quantity (read-only).
+
+.. class:: ext_concentration
+
+    As :class:`int_concentration`, but for the initial external ion
+    concentration, produced by ``arbor.ext_concentration(ion, value)``.
+
+.. class:: reversal_potential
+
+    As :class:`int_concentration`, but for the initial reversal potential of an
+    ion species (unit mV), produced by ``arbor.reversal_potential(ion, value)``.
         

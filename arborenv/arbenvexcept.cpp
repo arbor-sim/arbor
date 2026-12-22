@@ -14,7 +14,6 @@ invalid_env_value::invalid_env_value(const std::string& variable, const std::str
 {}
 
 // GPU enumeration, selection.
-
 no_such_gpu::no_such_gpu(int gpu_id):
     arborenv_exception("no gpu with id "s+std::to_string(gpu_id)),
     gpu_id(gpu_id)
@@ -22,6 +21,11 @@ no_such_gpu::no_such_gpu(int gpu_id):
 
 gpu_uuid_error::gpu_uuid_error(std::string what):
     arborenv_exception("error determining GPU uuids: "s+what)
+{}
+
+not_enough_gpus::not_enough_gpus(int gpu_count):
+    arborenv_exception("error determining GPU id, need at least "s + std::to_string(gpu_count)),
+    gpu_count(gpu_count)
 {}
 
 } // namespace arbenv
