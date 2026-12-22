@@ -438,10 +438,8 @@ mark_as_advanced(FORCE FETCHCONTENT_BASE_DIR FETCHCONTENT_FULLY_DISCONNECTED FET
 # Restore chattyness
 set(CMAKE_MESSAGE_LOG_LEVEL ${_saved_CMAKE_MESSAGE_LOG_LEVEL})
 
-# Keep track of which 'components' of arbor are included (this is
-# currently just 'MPI' support and 'neuroml' for NeuroML support in
-# libarborio.)
-
+# Keep track of which 'components' of arbor are included (this is currently just
+# 'MPI' support.
 set(arbor_supported_components)
 
 # Target microarchitecture for building arbor libraries, tests and examples

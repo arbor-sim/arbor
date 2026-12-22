@@ -25,9 +25,6 @@ target_include_directories(arborio-private-headers INTERFACE
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>")
 
 target_link_libraries(arborio PUBLIC arbor arborio-public-headers)
-list(APPEND arbor_supported_components "neuroml")
-set(arbor_supported_components "${arbor_supported_components}" PARENT_SCOPE)
-
 target_link_libraries(arborio PRIVATE arbor-config-defs arborio-private-deps)
 
 export_visibility(arborio)
