@@ -2,7 +2,7 @@ include(CheckCXXSourceCompiles)
 include(CheckCXXSourceRuns)
 include(CMakePushCheckState)
 
-if(${ARBDEV_COLOR})
+if(ARBDEV_COLOR)
     set(colorflags
         $<IF:$<CXX_COMPILER_ID:Clang>,-fcolor-diagnostics,>
         $<IF:$<CXX_COMPILER_ID:AppleClang>,-fcolor-diagnostics,>
@@ -135,7 +135,7 @@ function(export_visibility target)
 
     # conditional on build type
     get_target_property(target_type ${target} TYPE)
-    if (${target_type} STREQUAL STATIC_LIBRARY)
+    if(target_type STREQUAL "STATIC_LIBRARY")
         # building static library
         string(CONCAT target_export_def ${target_name} "_EXPORTS_STATIC")
         target_compile_definitions(${target} PRIVATE ${target_export_def})

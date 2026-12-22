@@ -72,8 +72,8 @@ add_subdirectory(test)
 # The module contains the dynamic library, __init__.py and VERSION information.
 set(python_mod_path "${CMAKE_CURRENT_BINARY_DIR}/arbor")
 set_target_properties(pyarb PROPERTIES LIBRARY_OUTPUT_DIRECTORY "${python_mod_path}")
-file(COPY "${PROJECT_SOURCE_DIR}/python/__init__.py" DESTINATION "${python_mod_path}")
-file(COPY "${PROJECT_SOURCE_DIR}/VERSION" DESTINATION "${python_mod_path}")
+configure_file("${PROJECT_SOURCE_DIR}/python/__init__.py" "${python_mod_path}/__init__.py" COPYONLY)
+configure_file("${PROJECT_SOURCE_DIR}/VERSION" "${python_mod_path}/VERSION" COPYONLY)
 
 # Set the installation path
 

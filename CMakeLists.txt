@@ -26,18 +26,6 @@ project(arbor VERSION ${numeric_version})
 include(GNUInstallDirs)
 include(CheckCXXCompilerFlag)
 
-if(APPLE AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-  find_package(llvm)
-  message("INITIAL LLVM Patch ${LLVM_LIBRARY_DIR}") 
-  # Homebrew deploys libc++ along with the llvm package. We must point to it
-  # otherwise clang will use the header files of the package and link to
-  # system libc++. See llvm/llvm-project#155531 and Homebrew/homebrew-core#235411
-  link_directories(${LLVM_LIBRARY_DIR}/c++)
-  include_directories(SYSTEM ${LLVM_LIBRARY_DIR}/../include/c++)
-  add_compile_options(-I${LLVM_LIBRARY_DIR}/../include/c++)
-endif()
-
-
 # Effectively adds '-fpic' flag to CXX_FLAGS. Needed for dynamic catalogues.
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
@@ -162,7 +150,9 @@ option(ARB_WITH_PYTHON "enable Python front end" OFF)
 # Include own CMake modules in search path, load common modules.
 
 set(CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/cmake")
-include(ErrorTarget)  # required for add_error_target
+include(ErrorTarget)       # required for add_error_target
+include(HomebrewLibcxx)    # required for apply_homebrew_libcxx_workaround
+apply_homebrew_libcxx_workaround()
 
 # Add CUDA as a language if GPU support requested. (This has to be set early so
 # as to enable CUDA tests in generator expressions.)
@@ -363,7 +353,6 @@ install(TARGETS ext-pugixml EXPORT arbor-targets)
 
 CPMFindPackage(NAME fmt
               GITHUB_REPOSITORY fmtlib/fmt
-              VERSION 12.2.0
               GIT_TAG 12.2.0)
 
 add_library(ext-gtest INTERFACE)
@@ -470,22 +459,28 @@ if(NOT arb_can_compile_cxx)
   message(FATAL_ERROR "Cannot compile a trivial CXX program using the final compiler flags: ${ARB_CXX_FLAGS_TARGET_FULL_CPU}")
 endif()
 
-# Add SVE compiler flags if detected/desired
-set(ARB_SVE_WIDTH "auto" CACHE STRING "Default SVE vector length in bits. Default: auto (detection during configure time).")
+# Add SVE compiler flags if detected/desired. An empty ARB_SVE_WIDTH (the
+# default) detects the vector length at configure time; setting it explicitly
+# requires the compiler to accept the corresponding flag.
+set(ARB_SVE_WIDTH "" CACHE STRING "Default SVE vector length in bits. Empty: detect at configure time (auto).")
 mark_as_advanced(ARB_SVE_WIDTH)
 
-if (ARB_SVE_WIDTH STREQUAL "auto")
+if(ARB_SVE_WIDTH STREQUAL "" OR ARB_SVE_WIDTH STREQUAL "auto")
     get_sve_length(ARB_HAS_SVE ARB_SVE_BITS)
-    if (ARB_HAS_SVE)
+    if(ARB_HAS_SVE)
         message(STATUS "SVE detected with vector size = ${ARB_SVE_BITS} bits")
-        set(ARB_CXX_SVE_FLAGS " -msve-vector-bits=${ARB_SVE_BITS}")
+        set(ARB_CXX_SVE_FLAGS "-msve-vector-bits=${ARB_SVE_BITS}")
     else()
         message(STATUS "NO SVE detected")
         set(ARB_CXX_SVE_FLAGS "")
     endif()
 else()
+    check_cxx_compiler_flag("-msve-vector-bits=${ARB_SVE_WIDTH}" CXX_HAS_SVE_BITS)
+    if(NOT CXX_HAS_SVE_BITS)
+        message(FATAL_ERROR "ARB_SVE_WIDTH=${ARB_SVE_WIDTH} requested, but ${CMAKE_CXX_COMPILER} does not accept -msve-vector-bits=${ARB_SVE_WIDTH}")
+    endif()
     set(ARB_SVE_BITS ${ARB_SVE_WIDTH})
-    set(ARB_CXX_SVE_FLAGS " -msve-vector-bits=${ARB_SVE_BITS}")
+    set(ARB_CXX_SVE_FLAGS "-msve-vector-bits=${ARB_SVE_BITS}")
 endif()
 list(APPEND ARB_CXX_FLAGS_TARGET_FULL
     "$<$<BUILD_INTERFACE:$<COMPILE_LANGUAGE:CXX>>:${ARB_CXX_SVE_FLAGS}>")
@@ -545,7 +540,7 @@ else()
     find_package(Python3 ${arb_py_version} COMPONENTS Interpreter)
 endif()
 
-if(${Python3_FOUND})
+if(Python3_FOUND)
     set(PYTHON_EXECUTABLE "${Python3_EXECUTABLE}")
     message(VERBOSE "PYTHON_EXECUTABLE: ${PYTHON_EXECUTABLE}")
 endif()
@@ -583,7 +578,7 @@ endif()
 
 if(ARB_WITH_GPU)
     if(ARB_WITH_NVCC OR ARB_WITH_CUDA_CLANG)
-        target_include_directories(arborenv-private-deps INTERFACE ${CMAKE_CUDA_TOOLKIT_INCLUDE_DIRECTORIES})
+        target_include_directories(arborenv-private-deps INTERFACE $<BUILD_INTERFACE:${CMAKE_CUDA_TOOLKIT_INCLUDE_DIRECTORIES}>)
         add_compile_options(
                 "$<$<COMPILE_LANGUAGE:CUDA>:-Xcudafe=--diag_suppress=integer_sign_change>"
                 "$<$<COMPILE_LANGUAGE:CUDA>:-Xcudafe=--diag_suppress=unsigned_compare_with_zero>")

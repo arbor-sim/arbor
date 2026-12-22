@@ -1,5 +1,3 @@
-include(CMakeParseArguments)
-
 function("make_catalogue")
   cmake_parse_arguments(MK_CAT "" "NAME;VERBOSE;ADD_DEPS" "MOD;CXX" ${ARGN})
   set(MK_CAT_OUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated/${MK_CAT_NAME}")
@@ -110,6 +108,8 @@ function("make_catalogue_standalone")
   endif()
 
   target_compile_options(${MK_CAT_NAME}-catalogue PUBLIC ${MK_CAT_CXX_FLAGS_TARGET})
+  # The ".so" suffix and empty prefix are deliberate on all platforms, for
+  # consistency with the documented dynamic-catalogue file naming.
   set_target_properties(${MK_CAT_NAME}-catalogue
     PROPERTIES
     SUFFIX ".so"
