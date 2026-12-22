@@ -86,6 +86,54 @@ simulation is built using this :py:class:`~arbor.domain_decomposition`.
         in the return value of its :py:func:`~arbor.recipe.connections_on` when compared to
         the original recipe used to construct the simulation object.
 
+    .. function:: add_connections(connections)
+
+        Add connections without rebuilding the connection table, e.g. to model
+        structural plasticity. ``connections`` is a list of
+        ``(target gid, connection)`` or ``(target gid, raw_connection)`` tuples;
+        targets must be local to the calling rank. If any entry is invalid, an
+        exception is raised and no connection is added. Call
+        :py:func:`commit_connections` on all ranks before the next :py:func:`run`.
+
+    .. function:: remove_connections(connections)
+
+        Remove one connection per ``(target gid, connection)`` tuple with equal
+        source and target cells, weight, and delay. If a label refers to several
+        items, e.g. synapses connected ``round_robin``, a connection on any of
+        them matches, and the selection policy plays no role; which of several
+        matching connections is removed is unspecified. To remove a particular
+        one, give its items labels of their own. If an entry has no match left,
+        an exception is raised and no connection is removed. Call
+        :py:func:`commit_connections` on all ranks before the next :py:func:`run`.
+
+    .. function:: modify_connections(connections)
+
+        Set the weight and delay of existing connections, e.g. to model
+        synaptic plasticity. ``connections`` is a list of
+        ``(target gid, connection, weight, delay)`` tuples, or the same with a
+        ``raw_connection``; the connection is matched as by
+        :py:func:`remove_connections`, against the network as it was before the
+        call, and gets the new ``weight`` and ``delay``. Pass the old value to
+        keep one of them. If an entry has no match left, an exception is raised
+        and nothing is changed.
+
+        New weights take effect at once. If a delay changes, call
+        :py:func:`commit_connections` on all ranks before the next
+        :py:func:`run`, as the minimum network delay may change. Events already
+        created from earlier spikes keep their weight and delay.
+
+        .. code-block:: python
+
+            old = A.connection((0, "src"), "tgt", 0.5, 2 * U.ms)
+            # Double the weight, keep the delay.
+            sim.modify_connections([(1, old, 1.0, 2 * U.ms)])
+
+    .. function:: commit_connections()
+
+        Collective. Apply added, removed, and modified connections to the spike
+        exchange and update the minimum network delay.
+        :py:func:`update_connections` discards all such changes.
+
     .. function:: spike_exchange_levels()
 
         The levels of the neighbourhood spike exchange on this rank as a list of

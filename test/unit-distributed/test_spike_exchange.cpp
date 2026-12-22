@@ -584,3 +584,58 @@ TEST(spike_exchange, same_spikes_after_update) {
     ASSERT_GT(expected.size(), 0u);
     EXPECT_EQ(expected, run(neighborhood_spike_exchange::automatic()));
 }
+
+// Adding, removing, and modifying connections must keep the spikes the same
+// as with the default exchange: commit_connections plans the exchange anew,
+// so spikes of a new source reach its targets, and in time if its delay is
+// shorter than those the levels were planned for.
+TEST(spike_exchange, same_spikes_after_incremental_changes) {
+    const int rank = g_context->distributed->id();
+    const int num_ranks = g_context->distributed->size();
+    const cell_gid_type n = num_ranks*cells_per_rank;
+    auto rec = distance_recipe(num_ranks, cells_per_rank);
+
+    auto run = [&](const neighborhood_spike_exchange& spike_exchange) {
+        auto ctx = with_exchange(spike_exchange);
+        auto decomp = partition_load_balance(rec, ctx);
+        auto sim = simulation(rec, ctx, decomp);
+        std::vector<spike> local;
+        sim.set_local_spike_callback([&](const std::vector<spike>& s) { local.insert(local.end(), s.begin(), s.end()); });
+        sim.run(20*U::ms, 0.025*U::ms);
+
+        auto conn = [&](cell_gid_type src, float weight, double delay) {
+            return cell_connection({src, "src"}, {"tgt"}, weight, delay*U::ms);
+        };
+        std::vector<std::tuple<cell_gid_type, cell_connection>> added, removed;
+        std::vector<std::tuple<cell_gid_type, cell_connection, float, U::quantity>> modified;
+        for (const auto& group: decomp->groups()) {
+            for (auto gid: group.gids) {
+                const auto r = gid/cells_per_rank;
+                const auto same_rank = r*cells_per_rank + (gid + 1)%cells_per_rank;
+                const auto other = (gid*7 + cells_per_rank + 3)%n;
+                // From the rank farthest away on the ring, faster than any connection between ranks so far.
+                const auto far = (gid + n/2)%n;
+                added.emplace_back(gid, conn(far, 120.f, 1.1));
+                removed.emplace_back(gid, conn(same_rank, 120.f, rec.delay(same_rank, gid)));
+                modified.emplace_back(gid, conn(other, 120.f, rec.delay(other, gid)), 150.f,
+                                      (rec.delay(other, gid) + 0.7)*U::ms);
+            }
+        }
+        sim.add_connections(added);
+        sim.remove_connections(removed);
+        sim.modify_connections(modified);
+        sim.commit_connections();
+        sim.run(40*U::ms, 0.025*U::ms);
+
+        std::sort(local.begin(), local.end(),
+                  [](const spike& a, const spike& b) { return std::tie(a.source, a.time) < std::tie(b.source, b.time); });
+        return local;
+    };
+
+    auto expected = run(neighborhood_spike_exchange::off());
+    ASSERT_GT(expected.size(), 0u);
+    for (const auto& [name, options]: exchange_options(rank, num_ranks)) {
+        SCOPED_TRACE(name);
+        EXPECT_EQ(expected, run(options));
+    }
+}
