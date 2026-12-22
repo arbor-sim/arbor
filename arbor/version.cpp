@@ -53,16 +53,6 @@ ARB_ARBOR_API config_map get_arbor_config() {
     #else
         config["profiiling"] = false;
     #endif
-    #ifdef ARB_NEUROML_ENABLED
-        config["neuroml"] = true;
-    #else
-        config["neuroml"] = false;
-    #endif
-    #ifdef ARB_BUNDLED_ENABLED
-        config["bundled"] = true;
-    #else
-        config["bundled"] = false;
-    #endif
     config["version"] = arb::version;
     config["source"] = arb::source_id;
     config["build_config"] = arb::build_config;
