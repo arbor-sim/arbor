@@ -193,7 +193,7 @@ void register_schedules(py::module& m) {
         .def(py::init<const time_type&, const time_type&, std::optional<time_type>>(),
             "tstart"_a, "dt"_a, "tstop"_a = py::none(),
             "Construct a regular schedule with arguments:\n"
-            "  tstart: The delivery time of the first event in the sequence [ms].\n"
+            "  tstart: Start of the interval; events are at the multiples of dt in [tstart, tstop) [ms].\n"
             "  dt:     The interval between time points [ms].\n"
             "  tstop:  No events delivered after this time [ms], None by default.")
         .def(py::init<const time_type&>(),
@@ -201,7 +201,7 @@ void register_schedules(py::module& m) {
             "Construct a regular schedule, starting from t = 0 and never terminating, with arguments:\n"
             "  dt:     The interval between time points [ms].\n")
         .def_property("tstart", &regular_schedule_shim::get_tstart, &regular_schedule_shim::set_tstart,
-            "The delivery time of the first event in the sequence [ms].")
+            "Start of the interval in which events are delivered at the multiples of dt [ms].")
         .def_property("tstop", &regular_schedule_shim::get_tstop, &regular_schedule_shim::set_tstop,
             "No events delivered after this time [ms].")
         .def_property("dt", &regular_schedule_shim::get_dt, &regular_schedule_shim::set_dt,
