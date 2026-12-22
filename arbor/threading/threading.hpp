@@ -345,35 +345,39 @@ public:
     }
 };
 
-///////////////////////////////////////////////////////////////////////
-// algorithms
-///////////////////////////////////////////////////////////////////////
-struct parallel_for {
-    // Creates a task group, enqueues tasks and waits for their completion.
-    template <typename F>
-    static void apply(int left, int right, int batch_size, task_system* ts, F f) {
-        task_group g(ts);
-        for (int i = left; i < right; i += batch_size) {
-            g.run([=] {
-                int r = i + batch_size < right ? i + batch_size : right;
-                for (int j = i; j < r; ++j) {
-                    f(j);
-                }
-            });
-        }
-        g.wait();
-    }
+// batches should allow each thread to act a few times, say eight to level out
+// the load a bit, but not too small to avoid stuffing the pipeline too much. By
+// the same reasoning, we clamp the batch size from above and below.
+inline int
+batch_size(int n_items, int n_thread, int n_times=8) {
+    return std::min(std::max(4, (n_items + n_times*n_thread - 1)/(n_times*n_thread)), 1024);
+}
 
-    // If a batching size if not specified, a default batch size of 1 is used.
-    template <typename F>
-    static void apply(int left, int right, task_system* ts, F f) {
-        task_group g(ts);
-        for (int i = left; i < right; ++i) {
-            g.run([=] { f(i); });
-        }
-        g.wait();
+
+// Creates a task group, enqueues tasks and waits for their completion.
+template <typename F>
+static void parallel_for(int left, int right, int batch_size, task_system* ts, F&& f) {
+    task_group g(ts);
+    for (int i = left; i < right; i += batch_size) {
+        g.run([=] {
+            int r = i + batch_size < right ? i + batch_size : right;
+            for (int j = i; j < r; ++j) {
+                f(j);
+            }
+        });
     }
-};
+    g.wait();
+}
+
+// If a batching size if not specified, a default batch size of 1 is used.
+template <typename F>
+static void parallel_for(int left, int right, task_system* ts, F&& f) {
+    task_group g(ts);
+    for (int i = left; i < right; ++i) {
+        g.run([=] { f(i); });
+    }
+    g.wait();
+}
 } // namespace threading
 
 using task_system_handle = std::shared_ptr<threading::task_system>;
