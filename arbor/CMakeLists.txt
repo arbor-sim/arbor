@@ -109,15 +109,12 @@ target_include_directories(arbor-private-headers INTERFACE
 
 if(ARB_WITH_NVCC OR ARB_WITH_CUDA_CLANG)
     target_include_directories(arbor-private-headers INTERFACE ${CMAKE_CUDA_TOOLKIT_INCLUDE_DIRECTORIES})
-elseif(ARB_WITH_HIP_CLANG)
-    target_include_directories(arbor-private-headers INTERFACE)
 endif()
 
 install(TARGETS arbor-private-headers EXPORT arbor-targets)
 
-# Mechanisms, generated from .mod files; sets arbor_mechanism_sources
-# variable, build_all_mods target. Note: CMake source file properties are
-# directory-local.
+# Mechanisms, generated from .mod files; sets the arbor-builtin-mechanisms
+# variable. Note: CMake source file properties are directory-local.
 
 set(_saved_CMAKE_MESSAGE_LOG_LEVEL ${CMAKE_MESSAGE_LOG_LEVEL})
 set(CMAKE_MESSAGE_LOG_LEVEL WARNING)

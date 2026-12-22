@@ -6,11 +6,6 @@ include(CheckIPOSupported)
 # Usually we don't want to hear those
 set(CMAKE_SUPPRESS_DEVELOPER_WARNINGS ON CACHE INTERNAL "" FORCE)
 
-# Make CUDA support throw errors if architectures remain unclear
-cmake_policy(SET CMP0104 NEW)
-# Ensure CMake is aware of the policies for modern RPATH behavior
-cmake_policy(SET CMP0072 NEW)
-
 # Set release as the default build type (CMake default is debug.)
 
 if (NOT CMAKE_BUILD_TYPE)
@@ -27,7 +22,6 @@ string(STRIP "${FULL_VERSION_STRING}" FULL_VERSION_STRING)
 string(REGEX MATCH "^[0-9]+(\\.[0-9]+)?(\\.[0-9]+)?(\\.[0-9]+)?" numeric_version "${FULL_VERSION_STRING}")
 
 project(arbor VERSION ${numeric_version})
-enable_language(CXX)
 
 include(GNUInstallDirs)
 include(CheckCXXCompilerFlag)
@@ -100,6 +94,14 @@ mark_as_advanced(ARB_USE_HWLOC)
 option(BUILD_TESTING "build tests and benchmarks" ON)
 option(BUILD_DOCUMENTATION "build documentation" ON)
 
+# Validation data generation (requires Julia and/or NEURON to be useful)
+
+option(ARB_BUILD_VALIDATION "build targets that generate validation reference data" OFF)
+mark_as_advanced(ARB_BUILD_VALIDATION)
+set(ARB_VALIDATION_DATA_DIR "${PROJECT_BINARY_DIR}/validation-data"
+    CACHE PATH "directory into which validation reference data is generated")
+mark_as_advanced(ARB_VALIDATION_DATA_DIR)
+
 # Use externally built modcc?
 
 set(ARB_MODCC "" CACHE STRING "path to external modcc NMODL compiler")
@@ -144,9 +146,6 @@ mark_as_advanced(ARB_CAT_VERBOSE)
 option(ARB_WITH_MPI "build with MPI support" OFF)
 
 option(ARB_WITH_PROFILING "enable Tracy profiling" OFF)
-cmake_dependent_option(ARB_WITH_STACK_PROFILING "enable stack collection in profiling" OFF "ARB_WITH_PROFILING" OFF)
-cmake_dependent_option(ARB_WITH_MEMORY_PROFILING "enable memory in profiling" OFF "ARB_WITH_PROFILING" OFF)
-mark_as_advanced(FORCE ARB_WITH_STACK_PROFILING ARB_WITH_MEMORY_PROFILING)
 
 option(ARB_WITH_ASSERTIONS "enable arb_assert() assertions in code" OFF)
 
@@ -163,7 +162,6 @@ option(ARB_WITH_PYTHON "enable Python front end" OFF)
 # Include own CMake modules in search path, load common modules.
 
 set(CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/cmake")
-include(GitSubmodule) # required for check_git_submodule
 include(ErrorTarget)  # required for add_error_target
 
 # Add CUDA as a language if GPU support requested. (This has to be set early so
@@ -439,7 +437,7 @@ mark_as_advanced(FORCE units_DIR UNITS_BUILD_OBJECT_LIBRARY UNITS_BUILD_SHARED_L
 mark_as_advanced(FORCE tinyopt_DIR)
 mark_as_advanced(FORCE CXXFEATURECHECK_DEBUG)
 mark_as_advanced(FORCE CPM_DONT_CREATE_PACKAGE_LOCK CPM_DONT_UPDATE_MODULE_PATH CPM_DOWNLOAD_ALL CPM_INCLUDE_ALL_IN_PACKAGE_LOCK CPM_LOCAL_PACKAGES_ONLY CPM_SOURCE_CACHE CPM_USE_NAMED_CACHE_DIRECTORIES)
-mark_as_advanced(FORCE FETCHCONTENT_BASE_DIR FETCHCONTENT_FULLY_DISCONNECTED FETCHCONTENT_QUIET FETCHCONTENT_SOURCE_DIR_BENCHMARK FETCHCONTENT_SOURCE_DIR_GOOGLETEST FETCHCONTENT_SOURCE_DIR_JSON FETCHCONTENT_SOURCE_DIR_PYBIND11 FETCHCONTENT_SOURCE_DIR_RANDOM123 FETCHCONTENT_SOURCE_DIR_TINYOPT FETCHCONTENT_SOURCE_DIR_UNITS FETCHCONTENT_UPDATES_DISCONNECTED FETCHCONTENT_UPDATES_DISCONNECTED_BENCHMARK FETCHCONTENT_UPDATES_DISCONNECTED_GOOGLETEST FETCHCONTENT_UPDATES_DISCONNECTED_JSON FETCHCONTENT_UPDATES_DISCONNECTED_PYBIND11 FETCHCONTENT_UPDATES_DISCONNECTED_RANDOM123 FETCHCONTENT_UPDATES_DISCONNECTED_TINYOPT FETCHCONTENT_UPDATES_DISCONNECTED_UNITS)
+mark_as_advanced(FORCE FETCHCONTENT_BASE_DIR FETCHCONTENT_FULLY_DISCONNECTED FETCHCONTENT_QUIET FETCHCONTENT_SOURCE_DIR_BENCHMARK FETCHCONTENT_SOURCE_DIR_GOOGLETEST FETCHCONTENT_SOURCE_DIR_NLOHMANN_JSON FETCHCONTENT_SOURCE_DIR_PYBIND11 FETCHCONTENT_SOURCE_DIR_RANDOM123 FETCHCONTENT_SOURCE_DIR_TINYOPT FETCHCONTENT_SOURCE_DIR_UNITS FETCHCONTENT_UPDATES_DISCONNECTED FETCHCONTENT_UPDATES_DISCONNECTED_BENCHMARK FETCHCONTENT_UPDATES_DISCONNECTED_GOOGLETEST FETCHCONTENT_UPDATES_DISCONNECTED_NLOHMANN_JSON FETCHCONTENT_UPDATES_DISCONNECTED_PYBIND11 FETCHCONTENT_UPDATES_DISCONNECTED_RANDOM123 FETCHCONTENT_UPDATES_DISCONNECTED_TINYOPT FETCHCONTENT_UPDATES_DISCONNECTED_UNITS)
 
 
 # Restore chattyness
@@ -668,15 +666,8 @@ endif()
 # are cases where `lib` is inappropriate, we will have to incorporate special
 # case behaviour here.
 
-if(NOT CMAKE_INSTALL_LIBDIR)
-    set(CMAKE_INSTALL_LIBDIR lib)
-endif()
-include(GNUInstallDirs)
-
 # Implicitly created directories require permissions to be set explicitly
 # via this CMake variable.
-#
-# Note that this has no effect until CMake version 3.11.
 
 set(CMAKE_INSTALL_DEFAULT_DIRECTORY_PERMISSIONS
     OWNER_READ
@@ -686,15 +677,6 @@ set(CMAKE_INSTALL_DEFAULT_DIRECTORY_PERMISSIONS
     GROUP_EXECUTE
     WORLD_READ
     WORLD_EXECUTE)
-
-# CMake versions 3.11 and 3.12 ignore this variable for directories
-# implicitly created by install(DIRECTORY ...), which for us corresponds
-# to our doc and include directories. Work-around by trying to install
-# a non-existant file to these locations.
-
-foreach(directory "${CMAKE_INSTALL_DOCDIR}" "${CMAKE_INSTALL_INCLUDEDIR}")
-    install(FILES _no_such_file_ OPTIONAL DESTINATION "${directory}")
-endforeach()
 
 #----------------------------------------------------------
 # Configure targets in sub-directories.
@@ -721,6 +703,11 @@ add_subdirectory(arborio)
 # unit, unit-mpi, unit-local, unit-modcc
 if (BUILD_TESTING)
     add_subdirectory(test)
+endif()
+
+# validation data generation (validation_data target)
+if (ARB_BUILD_VALIDATION)
+    add_subdirectory(validation)
 endif()
 
 # self contained examples:

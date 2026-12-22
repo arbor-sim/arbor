@@ -1,4 +1,8 @@
-# Validation data generation
+# Validation data generation. Only reached when ARB_BUILD_VALIDATION is on;
+# generated files go to ARB_VALIDATION_DATA_DIR (set in the top-level
+# CMakeLists.txt).
+
+file(MAKE_DIRECTORY "${ARB_VALIDATION_DATA_DIR}")
 
 add_custom_target(validation_data)
 
@@ -25,7 +29,6 @@ endfunction()
 # e.g.:
 #     add_validation_data(OUTPUT foo_model.json DEPENDS foo_model.py common.py COMMAND python foo_model.py)
 
-include(CMakeParseArguments)
 function(add_validation_data)
     cmake_parse_arguments(ADD_VALIDATION_DATA "" "OUTPUT" "DEPENDS;COMMAND" ${ARGN})
     set(out "${ARB_VALIDATION_DATA_DIR}/${ADD_VALIDATION_DATA_OUTPUT}")
