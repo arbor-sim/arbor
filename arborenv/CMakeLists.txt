@@ -20,10 +20,8 @@ target_include_directories(arborenv-public-headers INTERFACE
     $<INSTALL_INTERFACE:include>
 )
 
-# A public arbor dependency is required for the use of arb::mpi_error,
-# which in turn requires the arbor libary's singleton for the mpi_error_category
-# singleton.
-
+# A public arbor dependency is required for the use of arb::mpi_error, which in
+# turn requires the arbor libary's singleton for mpi_error_category.
 target_link_libraries(arborenv PUBLIC arbor arborenv-public-headers)
 target_link_libraries(arborenv PRIVATE arbor-config-defs arborenv-private-deps)
 

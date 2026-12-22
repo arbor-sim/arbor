@@ -29,7 +29,6 @@ set(libmodcc_sources
 
 if(APPLE AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
   find_package(llvm)
-  message("LLVM Patch ${LLVM_LIBRARY_DIR} AND ${LLVM_INCLUDE_DIRECTORY}")
   # Homebrew deploys libc++ along with the llvm package. We must point to it
   # otherwise clang will use the header files of the package and link to
   # system libc++. See llvm/llvm-project#155531 and Homebrew/homebrew-core#235411
@@ -65,5 +64,11 @@ add_executable(modcc ${modcc_sources})
 
 target_link_libraries(modcc PRIVATE fmt::fmt-header-only)
 target_link_libraries(modcc PRIVATE libmodcc ext-tinyopt)
-set_target_properties(modcc libmodcc PROPERTIES EXCLUDE_FROM_ALL ${ARB_WITH_EXTERNAL_MODCC})
-install(TARGETS modcc RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+if(ARB_WITH_EXTERNAL_MODCC)
+    # An external modcc was requested: keep building the bundled one only on
+    # demand, and do not install it over the external tool.
+    set_target_properties(modcc libmodcc PROPERTIES EXCLUDE_FROM_ALL TRUE)
+else()
+    set_target_properties(modcc libmodcc PROPERTIES EXCLUDE_FROM_ALL FALSE)
+    install(TARGETS modcc RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+endif()
