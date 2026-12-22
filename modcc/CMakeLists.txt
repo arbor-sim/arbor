@@ -44,8 +44,7 @@ export_visibility(libmodcc)
 
 add_executable(modcc ${modcc_sources})
 
-target_link_libraries(modcc PRIVATE fmt::fmt-header-only)
-target_link_libraries(modcc PRIVATE libmodcc ext-tinyopt)
+target_link_libraries(modcc PRIVATE fmt::fmt-header-only libmodcc ext-tinyopt)
 if(ARB_WITH_EXTERNAL_MODCC)
     # An external modcc was requested: keep building the bundled one only on
     # demand, and do not install it over the external tool.
