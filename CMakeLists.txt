@@ -113,7 +113,7 @@ mark_as_advanced(FORCE ARB_BACKTRACE)
 # Specify GPU build type
 
 set(ARB_GPU "none" CACHE STRING "GPU backend and compiler configuration")
-set_property(CACHE PROPERTY STRINGS "none" "cuda" "cuda-clang" "hip")
+set_property(CACHE ARB_GPU PROPERTY STRINGS "none" "cuda" "cuda-clang" "hip")
 if(NOT ARB_GPU STREQUAL "none")
     set(ARB_USE_GPU_DEP ON)
 endif()
@@ -169,7 +169,6 @@ include(ErrorTarget)  # reguired for add_error_target
 # Add CUDA as a language if GPU support requested. (This has to be set early so
 # as to enable CUDA tests in generator expressions.)
 if(ARB_GPU STREQUAL "cuda")
-    include(FindCUDAToolkit)
     set(ARB_WITH_NVCC TRUE)
     # CMake 3.18 and later set the default CUDA architecture for
     # each target according to CMAKE_CUDA_ARCHITECTURES.
@@ -179,8 +178,8 @@ if(ARB_GPU STREQUAL "cuda")
     # happen before all calls to enable_language(CUDA)
     set(CMAKE_CUDA_HOST_COMPILER ${CMAKE_CXX_COMPILER})
     enable_language(CUDA)
-    find_package(CUDAToolkit)
-    if(${CUDAToolkit_VERSION_MAJOR} GREATER_EQUAL 12)
+    find_package(CUDAToolkit REQUIRED)
+    if(CUDAToolkit_VERSION_MAJOR GREATER_EQUAL 12)
         if(NOT DEFINED CMAKE_CUDA_ARCHITECTURES)
             # Pascal, Volta, Ampere, Hopper
             set(CMAKE_CUDA_ARCHITECTURES 70 80 90)
@@ -189,7 +188,12 @@ if(ARB_GPU STREQUAL "cuda")
         message(FATAL_ERROR "Need at least CUDA 12, got ${CUDAToolkit_VERSION_MAJOR}")
     endif()
 elseif(ARB_GPU STREQUAL "cuda-clang")
-    include(FindCUDAToolkit)
+    find_package(CUDAToolkit REQUIRED)
+    # clang's --cuda-path below wants the toolkit root; FindCUDAToolkit does
+    # not set the legacy CUDA_TOOLKIT_ROOT_DIR, so derive it from the
+    # toolkit's include directory.
+    list(GET CUDAToolkit_INCLUDE_DIRS 0 cudatoolkit_inc0)
+    get_filename_component(CUDA_TOOLKIT_ROOT_DIR "${cudatoolkit_inc0}" DIRECTORY)
     if(NOT DEFINED CMAKE_CUDA_ARCHITECTURES)
         set(CMAKE_CUDA_ARCHITECTURES 70 80 90)
     endif()
