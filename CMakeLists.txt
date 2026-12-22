@@ -288,11 +288,14 @@ set(CMAKE_MESSAGE_LOG_LEVEL STATUS)
 find_package(hwloc QUIET)
 add_library(ext-hwloc INTERFACE)
 if(hwloc_FOUND)
-    # We'd like to use the package syntax, here, yet if we do, we'd need to
-    # provide the find script to the system.
-    target_link_directories(ext-hwloc INTERFACE ${hwloc_LIBRARY_DIRS})
-    target_link_libraries(ext-hwloc INTERFACE ${hwloc_LIBRARY})
-    target_include_directories(ext-hwloc INTERFACE ${hwloc_INCLUDE_DIR})
+    # The Findhwloc module provides the hwloc::hwloc imported target, which
+    # carries the library location and include directories. We cannot reference
+    # it from the installed package (the find module is not shipped), so the
+    # install interface repeats the plain paths.
+    target_link_libraries(ext-hwloc INTERFACE
+        $<BUILD_INTERFACE:hwloc::hwloc>
+        $<INSTALL_INTERFACE:${hwloc_LIBRARY}>)
+    target_include_directories(ext-hwloc INTERFACE $<INSTALL_INTERFACE:${hwloc_INCLUDE_DIR}>)
     target_compile_definitions(ext-hwloc INTERFACE ARB_HAVE_HWLOC)
     target_link_libraries(arbor-private-deps INTERFACE ext-hwloc)
 else()
