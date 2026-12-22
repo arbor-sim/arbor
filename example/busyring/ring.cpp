@@ -9,7 +9,7 @@
 
 #include <nlohmann/json.hpp>
 
-#include <arbor/assert_macro.hpp>
+#include <arbor/assert.hpp>
 #include <arbor/common_types.hpp>
 #include <arbor/context.hpp>
 #include <arbor/load_balance.hpp>

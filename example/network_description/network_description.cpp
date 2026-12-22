@@ -16,7 +16,7 @@
 #include <arborio/label_parse.hpp>
 #include <arborio/networkio.hpp>
 
-#include <arbor/assert_macro.hpp>
+#include <arbor/assert.hpp>
 #include <arbor/cable_cell.hpp>
 #include <arbor/common_types.hpp>
 #include <arbor/context.hpp>

@@ -323,7 +323,7 @@ int main(int argc, char** argv) {
         auto dec = partition_load_balance(recipe, context, hints);
 
         simulation sim(recipe, context, dec);
-
+        sim.set_epoch_callback(arb::epoch_progress_bar());
         // Set up spike recording.
         std::vector<arb::spike> recorded_spikes;
         if (spike_out) {
