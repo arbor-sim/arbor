@@ -384,11 +384,10 @@ if (BUILD_TESTING)
     else()
         target_link_libraries(ext-bench INTERFACE benchmark::benchmark)
     endif()
-    if(googletest_ADDED)
-        target_link_libraries(ext-gtest INTERFACE )
-    else()
-        target_link_libraries(ext-gtest INTERFACE gtest gtest_main)
-    endif()
+    # gtest/gtest_main resolve to the in-tree targets when CPM fetched
+    # googletest, and to imported targets or -lgtest -lgtest_main when a
+    # local package was found.
+    target_link_libraries(ext-gtest INTERFACE gtest gtest_main)
 endif()
 
 CPMFindPackage(NAME units
