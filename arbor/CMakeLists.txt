@@ -1,6 +1,6 @@
 # Sources:
 
-set(arbor_sources
+set(arbor-sources
     arbexcept.cpp
     assert.cpp
     backends/multicore/shared_state.cpp
@@ -66,7 +66,7 @@ set(arbor_sources
 )
 
 if(ARB_WITH_GPU)
-    list(APPEND arbor_sources
+    list(APPEND arbor-sources
         backends/gpu/shared_state.cpp
         backends/gpu/stimulus.cu
         backends/gpu/threshold_watcher.cu
@@ -81,7 +81,7 @@ if(ARB_WITH_GPU)
         memory/fill.cu
     )
     if (ARB_USE_GPU_RNG_IMPL)
-        list(APPEND arbor_sources backends/gpu/rand.cu)
+        list(APPEND arbor-sources backends/gpu/rand.cu)
     else()
         set_source_files_properties(backends/gpu/rand.cpp PROPERTIES
             COMPILE_DEFINITIONS ARB_ARBOR_NO_GPU_RAND)
@@ -89,7 +89,7 @@ if(ARB_WITH_GPU)
 endif()
 
 if(ARB_WITH_MPI)
-    list(APPEND arbor_sources
+    list(APPEND arbor-sources
         communication/mpi.cpp
         communication/mpi_error.cpp
         communication/mpi_context.cpp)
@@ -123,12 +123,12 @@ set(CMAKE_MESSAGE_LOG_LEVEL ${_saved_CMAKE_MESSAGE_LOG_LEVEL})
 set_source_files_properties(${arbor-builtin-mechanisms} DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTIES GENERATED TRUE)
 
 if(ARB_WITH_CUDA_CLANG OR ARB_WITH_HIP_CLANG)
-    set_source_files_properties(${arbor_sources} DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTIES LANGUAGE CXX)
+    set_source_files_properties(${arbor-sources} DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTIES LANGUAGE CXX)
     set_source_files_properties(${arbor-builtin-mechanisms} DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTIES LANGUAGE CXX)
 endif()
 
 # Library target:
-add_library(arbor ${arbor_sources} ${arbor-builtin-mechanisms})
+add_library(arbor ${arbor-sources} ${arbor-builtin-mechanisms})
 target_link_libraries(arbor PRIVATE arbor-private-deps arbor-private-headers)
 target_include_directories(arbor PRIVATE $<BUILD_INTERFACE:${unordered_dense_SOURCE_DIR}/include>)
 target_link_libraries(arbor PUBLIC arbor-public-deps arbor-public-headers)

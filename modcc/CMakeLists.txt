@@ -1,7 +1,7 @@
 # The modcc compiler is split into a static library and driver;
 # unit tests for the driver also use this library.
 
-set(libmodcc_sources
+set(libmodcc-sources
     astmanip.cpp
     blocks.cpp
     errorvisitor.cpp
@@ -29,7 +29,7 @@ set(libmodcc_sources
 
 set(modcc_sources modcc.cpp)
 
-add_library(libmodcc STATIC ${libmodcc_sources})
+add_library(libmodcc STATIC ${libmodcc-sources})
 target_link_libraries(libmodcc PUBLIC arbor-public-headers)
 
 target_include_directories(libmodcc
