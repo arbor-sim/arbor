@@ -512,6 +512,7 @@ TEST(regloc, round_tripping) {
         "(cboundary (join (tag 2) (region \"dend\")))",
         "(segment-boundaries)",
         "(support (distal (tag 2)))",
+        "(unique (support (terminal)))",
         "(proximal-translate (terminal) 20)",
         "(distal-translate (root) 20)",
     };

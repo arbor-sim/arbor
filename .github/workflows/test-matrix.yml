@@ -171,6 +171,7 @@ jobs:
         run: |
           build/bin/unit
           build/bin/unit-modcc
+          build/bin/unit-local
       - if:   ${{ matrix.config.mpi == 'ON' }}
         name: Run MPI tests
         run:  mpirun -n 4 -oversubscribe build/bin/unit-mpi
