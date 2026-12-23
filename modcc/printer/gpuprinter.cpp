@@ -41,7 +41,6 @@ struct cuprint {
 };
 
 static std::string make_class_name(const std::string& n) { return "mechanism_" + n + "_gpu";}
-static std::string make_ppack_name(const std::string& module_name) { return make_class_name(module_name)+"_pp_"; }
 static std::string ion_field(const IonDep& ion) { return fmt::format("ion_{}",       ion.name); }
 static std::string ion_index(const IonDep& ion) { return fmt::format("ion_{}_index", ion.name); }
 
@@ -49,7 +48,6 @@ static std::string ion_index(const IonDep& ion) { return fmt::format("ion_{}_ind
 ARB_LIBMODCC_API std::string emit_gpu_cpp_source(const Module& module_, const printer_options& opt) {
     std::string name       = module_.module_name();
     std::string class_name = make_class_name(name);
-    std::string ppack_name = make_ppack_name(name);
     auto ns_components     = namespace_components(opt.cpp_namespace);
     auto vars = local_module_variables(module_);
     auto ion_deps = module_.ion_deps();

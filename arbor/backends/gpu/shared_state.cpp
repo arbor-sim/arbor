@@ -49,7 +49,6 @@ ion_state::ion_state(const fvm_ion_config& ion_data,
     flags_(ion_data),
     node_index_(make_const_view(ion_data.cv)),
     iX_(ion_data.cv.size(), NAN),
-    gX_(ion_data.cv.size(), NAN),
     charge(1u, static_cast<arb_value_type>(ion_data.charge)),
     solver(std::move(ptr)) {
     if (flags_.reset_xi()

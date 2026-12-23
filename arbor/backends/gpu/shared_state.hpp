@@ -45,7 +45,6 @@ struct ARB_ARBOR_API ion_state {
     array Xi_;                // (mM) internal concentration
     array Xd_;                // (mM) diffusive concentration
     array Xo_;                // (mM) external concentration
-    array gX_;                // (kS/m²) per-species conductivity
 
     array init_Xi_;           // (mM) area-weighted initial internal concentration
     array init_Xo_;           // (mM) area-weighted initial external concentration
@@ -140,7 +139,6 @@ struct ARB_ARBOR_API shared_state: shared_state_base<shared_state, array, ion_st
 
     static constexpr unsigned alignment = std::max(array::alignment(), iarray::alignment());
 
-    arb_size_type n_intdom = 0;   // Number of distinct integration domains.
     arb_size_type n_detector = 0; // Max number of detectors on all cells.
     arb_size_type n_cv = 0;       // Total number of CVs.
 
@@ -170,6 +168,9 @@ struct ARB_ARBOR_API shared_state: shared_state_base<shared_state, array, ion_st
     // Host-side views/copies and local state.
     memory::host_vector<arb_value_type> sample_time_host;
     memory::host_vector<arb_value_type> sample_value_host;
+
+    // vector of GPU pointers to zero out every dt
+    std::vector<arb_value_type*> to_zero;
 
     istim_state stim_data;
     std::unordered_map<std::string, ion_state> ion_data;

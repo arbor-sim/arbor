@@ -94,8 +94,6 @@ struct cable_cell_impl {
     region_assignment<voltage_process> voltage_processes_;
     region_assignment<init_int_concentration> init_int_concentrations_;
     region_assignment<init_ext_concentration> init_ext_concentrations_;
-    region_assignment<init_reversal_potential> reversal_potentials_;
-    region_assignment<ion_diffusivity> diffusivities_;
     region_assignment<temperature> temperatures_;
     region_assignment<init_membrane_potential> init_membrane_potentials_;
     region_assignment<axial_resistivity> axial_resistivities_;
