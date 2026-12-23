@@ -49,11 +49,7 @@ ARB_ARBOR_API config_map get_arbor_config() {
     #else
         config["profiiling"] = false;
     #endif
-    #ifdef ARB_NEUROML_ENABLED
-        config["neuroml"] = true;
-    #else
-        config["neuroml"] = false;
-    #endif
+    config["neuroml"] = true; // NeuroML support is always built (in arborio)
     #ifdef ARB_BUNDLED_ENABLED
         config["bundled"] = true;
     #else

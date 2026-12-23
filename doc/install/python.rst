@@ -100,6 +100,11 @@ The following flags can be used to configure the installation:
   default is ``native``. See `the GNU GCC documentation
   <https://gcc.gnu.org/onlinedocs/gcc/x86-Options.html>`_ for a full list of
   options.
+* ``ARB_BUILD_PYTHON_STUBS=<ON|OFF>``: Generate Python type stubs with
+  ``pybind11-stubgen``. Default ``ON``. pip installs pull the tool in as a
+  build dependency automatically, so stubs are always generated; a direct
+  CMake build of the Python frontend needs ``pip install pybind11-stubgen``
+  or must set this to ``OFF``.
 
 .. note::
 

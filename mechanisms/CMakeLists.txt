@@ -30,6 +30,3 @@ make_catalogue(
 # This re-exports
 set(arbor-builtin-mechanisms ${arbor-builtin-mechanisms} PARENT_SCOPE)
 
-if(ARB_WITH_CUDA_CLANG OR ARB_WITH_HIP_CLANG)
-    set_source_files_properties(${arbor-builtin-mechs} PROPERTIES LANGUAGE CXX)
-endif()

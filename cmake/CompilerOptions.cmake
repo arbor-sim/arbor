@@ -2,11 +2,7 @@ include(CheckCXXSourceCompiles)
 include(CheckCXXSourceRuns)
 include(CMakePushCheckState)
 
-# Compiler-aware compiler options
-set(CXXOPT_DEBUG "-g")
-set(CXXOPT_CXX11 "-std=c++11")
-
-if(${ARBDEV_COLOR})
+if(ARBDEV_COLOR)
     set(colorflags
         $<IF:$<CXX_COMPILER_ID:Clang>,-fcolor-diagnostics,>
         $<IF:$<CXX_COMPILER_ID:AppleClang>,-fcolor-diagnostics,>
@@ -18,22 +14,6 @@ endif()
 
 set(CXXOPT_WALL
     -Wall
-    # Clang:
-    #
-    # * Disable 'missing-braces' warning: this will inappropriately
-    #   flag initializations such as
-    #       std::array<int,3> a={1,2,3};
-    #$<IF:$<CXX_COMPILER_ID:Clang>,-Wno-missing-braces,>
-    #$<IF:$<CXX_COMPILER_ID:AppleClang>,-Wno-missing-braces,>
-
-    # Clang:
-    #
-    # * Disable 'potentially-evaluated-expression' warning: this warns
-    #   on expressions of the form `typeid(expr)` when `expr` has side
-    #   effects.
-    #$<IF:$<CXX_COMPILER_ID:Clang>,-Wno-potentially-evaluated-expression,>
-    #$<IF:$<CXX_COMPILER_ID:AppleClang>,-Wno-potentially-evaluated-expression,>
-
     # Clang (Apple):
     #
     # * Disable 'range-loop-analysis' warning: disabled by default in
@@ -41,19 +21,6 @@ set(CXXOPT_WALL
     #   `for (auto& x: y)` where iterators for `y` dereference to proxy objects.
     #   Such code is correct, and the warning is spurious.
     $<IF:$<CXX_COMPILER_ID:AppleClang>,-Wno-range-loop-analysis,>
-
-    # * Clang erroneously warns that T is an 'unused type alias'
-    #   in code like this:
-    #       struct X {
-    #           using T = decltype(expression);
-    #           T x;
-    #       };
-    #$<IF:$<CXX_COMPILER_ID:Clang>,-Wno-unused-local-typedef,>
-    #$<IF:$<CXX_COMPILER_ID:AppleClang>,-Wno-unused-local-typedef,>
-
-    # * Ignore warning if string passed to snprintf is not a string literal.
-    #$<IF:$<CXX_COMPILER_ID:Clang>,-Wno-format-security,>
-    #$<IF:$<CXX_COMPILER_ID:AppleClang>,-Wno-format-security,>
 
     # GCC:
     #
@@ -116,9 +83,6 @@ function(set_arch_target optvar optvar_cuda_guarded arch)
             # ... clang likes march (and possibly mtune)
             # See https://discourse.llvm.org/t/when-to-use-mcpu-versus-march/47953/9
             set(arch_opt "-march=${arch} -mtune=${arch}")
-        else()
-            message(STATUS "Setting fallback architecture flags for ${CMAKE_CXX_COMPILER}.")
-            set(arch_opt "-march=${arch}")
         endif()
     endif()
 
@@ -171,7 +135,7 @@ function(export_visibility target)
 
     # conditional on build type
     get_target_property(target_type ${target} TYPE)
-    if (${target_type} STREQUAL STATIC_LIBRARY)
+    if(target_type STREQUAL "STATIC_LIBRARY")
         # building static library
         string(CONCAT target_export_def ${target_name} "_EXPORTS_STATIC")
         target_compile_definitions(${target} PRIVATE ${target_export_def})

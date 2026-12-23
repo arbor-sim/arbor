@@ -1,6 +1,6 @@
 # Sources:
 
-set(arbor_sources
+set(arbor-sources
     arbexcept.cpp
     assert.cpp
     backends/multicore/shared_state.cpp
@@ -66,7 +66,7 @@ set(arbor_sources
 )
 
 if(ARB_WITH_GPU)
-    list(APPEND arbor_sources
+    list(APPEND arbor-sources
         backends/gpu/shared_state.cpp
         backends/gpu/stimulus.cu
         backends/gpu/threshold_watcher.cu
@@ -77,13 +77,11 @@ if(ARB_WITH_GPU)
         backends/gpu/matrix_solve.cu
         backends/gpu/shared_state.cu
         backends/gpu/forest.cpp
-        backends/gpu/stimulus.cu
-        backends/gpu/threshold_watcher.cu
         backends/gpu/rand.cpp
         memory/fill.cu
     )
     if (ARB_USE_GPU_RNG_IMPL)
-        list(APPEND arbor_sources backends/gpu/rand.cu)
+        list(APPEND arbor-sources backends/gpu/rand.cu)
     else()
         set_source_files_properties(backends/gpu/rand.cpp PROPERTIES
             COMPILE_DEFINITIONS ARB_ARBOR_NO_GPU_RAND)
@@ -91,7 +89,7 @@ if(ARB_WITH_GPU)
 endif()
 
 if(ARB_WITH_MPI)
-    list(APPEND arbor_sources
+    list(APPEND arbor-sources
         communication/mpi.cpp
         communication/mpi_error.cpp
         communication/mpi_context.cpp)
@@ -110,16 +108,13 @@ target_include_directories(arbor-private-headers INTERFACE
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>")
 
 if(ARB_WITH_NVCC OR ARB_WITH_CUDA_CLANG)
-    target_include_directories(arbor-private-headers INTERFACE ${CMAKE_CUDA_TOOLKIT_INCLUDE_DIRECTORIES})
-elseif(ARB_WITH_HIP_CLANG)
-    target_include_directories(arbor-private-headers INTERFACE)
+    target_include_directories(arbor-private-headers INTERFACE $<BUILD_INTERFACE:${CMAKE_CUDA_TOOLKIT_INCLUDE_DIRECTORIES}>)
 endif()
 
 install(TARGETS arbor-private-headers EXPORT arbor-targets)
 
-# Mechanisms, generated from .mod files; sets arbor_mechanism_sources
-# variable, build_all_mods target. Note: CMake source file properties are
-# directory-local.
+# Mechanisms, generated from .mod files; sets the arbor-builtin-mechanisms
+# variable. Note: CMake source file properties are directory-local.
 
 set(_saved_CMAKE_MESSAGE_LOG_LEVEL ${CMAKE_MESSAGE_LOG_LEVEL})
 set(CMAKE_MESSAGE_LOG_LEVEL WARNING)
@@ -128,12 +123,12 @@ set(CMAKE_MESSAGE_LOG_LEVEL ${_saved_CMAKE_MESSAGE_LOG_LEVEL})
 set_source_files_properties(${arbor-builtin-mechanisms} DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTIES GENERATED TRUE)
 
 if(ARB_WITH_CUDA_CLANG OR ARB_WITH_HIP_CLANG)
-    set_source_files_properties(${arbor_sources} DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTIES LANGUAGE CXX)
+    set_source_files_properties(${arbor-sources} DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTIES LANGUAGE CXX)
     set_source_files_properties(${arbor-builtin-mechanisms} DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTIES LANGUAGE CXX)
 endif()
 
 # Library target:
-add_library(arbor ${arbor_sources} ${arbor-builtin-mechanisms})
+add_library(arbor ${arbor-sources} ${arbor-builtin-mechanisms})
 target_link_libraries(arbor PRIVATE arbor-private-deps arbor-private-headers)
 target_include_directories(arbor PRIVATE $<BUILD_INTERFACE:${unordered_dense_SOURCE_DIR}/include>)
 target_link_libraries(arbor PUBLIC arbor-public-deps arbor-public-headers)

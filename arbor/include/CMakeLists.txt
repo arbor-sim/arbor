@@ -38,8 +38,6 @@ if(ARB_WITH_GPU)
     # define ARB_GPU_ENABLED in version.hpp
     list(APPEND arb_features GPU)
 endif()
-# This is provided for legacy reasons, now always on.
-list(APPEND arb_features NEUROML)
 if(ARB_WITH_PROFILING)
     # define ARB_PROFILE_ENABLED in version.hpp
     list(APPEND arb_features PROFILE)

@@ -6,11 +6,6 @@ include(CheckIPOSupported)
 # Usually we don't want to hear those
 set(CMAKE_SUPPRESS_DEVELOPER_WARNINGS ON CACHE INTERNAL "" FORCE)
 
-# Make CUDA support throw errors if architectures remain unclear
-cmake_policy(SET CMP0104 NEW)
-# Ensure CMake is aware of the policies for modern RPATH behavior
-cmake_policy(SET CMP0072 NEW)
-
 # Set release as the default build type (CMake default is debug.)
 
 if (NOT CMAKE_BUILD_TYPE)
@@ -27,22 +22,9 @@ string(STRIP "${FULL_VERSION_STRING}" FULL_VERSION_STRING)
 string(REGEX MATCH "^[0-9]+(\\.[0-9]+)?(\\.[0-9]+)?(\\.[0-9]+)?" numeric_version "${FULL_VERSION_STRING}")
 
 project(arbor VERSION ${numeric_version})
-enable_language(CXX)
 
 include(GNUInstallDirs)
 include(CheckCXXCompilerFlag)
-
-if(APPLE AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-  find_package(llvm)
-  message("INITIAL LLVM Patch ${LLVM_LIBRARY_DIR}") 
-  # Homebrew deploys libc++ along with the llvm package. We must point to it
-  # otherwise clang will use the header files of the package and link to
-  # system libc++. See llvm/llvm-project#155531 and Homebrew/homebrew-core#235411
-  link_directories(${LLVM_LIBRARY_DIR}/c++)
-  include_directories(SYSTEM ${LLVM_LIBRARY_DIR}/../include/c++)
-  add_compile_options(-I${LLVM_LIBRARY_DIR}/../include/c++)
-endif()
-
 
 # Effectively adds '-fpic' flag to CXX_FLAGS. Needed for dynamic catalogues.
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
@@ -58,8 +40,10 @@ if(NOT DEFINED CMAKE_INTERPROCEDURAL_OPTIMIZATION)
   endif()
 endif()
 
-# Use pybind11-stubgen to make type stubs.
-cmake_dependent_option(ARB_BUILD_PYTHON_STUBS "Use pybind11-stubgen to build type stubs." ON "ARB_WITH_PYTHON" OFF)
+# Use pybind11-stubgen to make type stubs. On by default, which makes the
+# pybind11-stubgen executable a configure-time requirement (pip install
+# pybind11-stubgen); set this option to OFF to build without it.
+cmake_dependent_option(ARB_BUILD_PYTHON_STUBS "Use pybind11-stubgen to build type stubs (requires pybind11-stubgen; set OFF if it is not available)." ON "ARB_WITH_PYTHON" OFF)
 
 # Turn on this option to force the compilers to produce color output when output is
 # redirected from the terminal (e.g. when using ninja or a pager).
@@ -98,6 +82,14 @@ mark_as_advanced(ARB_USE_HWLOC)
 option(BUILD_TESTING "build tests and benchmarks" ON)
 option(BUILD_DOCUMENTATION "build documentation" ON)
 
+# Validation data generation (requires Julia and/or NEURON to be useful)
+
+option(ARB_BUILD_VALIDATION "build targets that generate validation reference data" OFF)
+mark_as_advanced(ARB_BUILD_VALIDATION)
+set(ARB_VALIDATION_DATA_DIR "${PROJECT_BINARY_DIR}/validation-data"
+    CACHE PATH "directory into which validation reference data is generated")
+mark_as_advanced(ARB_VALIDATION_DATA_DIR)
+
 # Use externally built modcc?
 
 set(ARB_MODCC "" CACHE STRING "path to external modcc NMODL compiler")
@@ -111,7 +103,7 @@ mark_as_advanced(FORCE ARB_BACKTRACE)
 # Specify GPU build type
 
 set(ARB_GPU "none" CACHE STRING "GPU backend and compiler configuration")
-set_property(CACHE PROPERTY STRINGS "none" "cuda" "cuda-clang" "hip")
+set_property(CACHE ARB_GPU PROPERTY STRINGS "none" "cuda" "cuda-clang" "hip")
 if(NOT ARB_GPU STREQUAL "none")
     set(ARB_USE_GPU_DEP ON)
 endif()
@@ -123,7 +115,7 @@ cmake_dependent_option(ARB_USE_GPU_RNG
 # CPU architecture. Recorded in installed target, for downstream dependencies
 # to use.
 # Useful, for example, when a user wants to compile with target-specific
-# optimization flag.spr
+# optimization flags.
 set(ARB_CXX_FLAGS_TARGET "" CACHE STRING "Optional additional flags for compilation")
 mark_as_advanced(FORCE ARB_CXX_FLAGS_TARGET)
 
@@ -141,10 +133,7 @@ mark_as_advanced(ARB_CAT_VERBOSE)
 
 option(ARB_WITH_MPI "build with MPI support" OFF)
 
-option(ARB_WITH_PROFILING "enable Tracy profiling" OFF)
-cmake_dependent_option(ARB_WITH_STACK_PROFILING "enable stack collection in profiling" OFF "ARB_WITH_PROFILING" OFF)
-cmake_dependent_option(ARB_WITH_MEMORY_PROFILING "enable memory in profiling" OFF "ARB_WITH_PROFILING" OFF)
-mark_as_advanced(FORCE ARB_WITH_STACK_PROFILING ARB_WITH_MEMORY_PROFILING)
+option(ARB_WITH_PROFILING "enable profiling" OFF)
 
 option(ARB_WITH_ASSERTIONS "enable arb_assert() assertions in code" OFF)
 
@@ -161,13 +150,13 @@ option(ARB_WITH_PYTHON "enable Python front end" OFF)
 # Include own CMake modules in search path, load common modules.
 
 set(CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/cmake")
-include(GitSubmodule) # required for check_git_submodule
-include(ErrorTarget)  # reguired for add_error_target
+include(ErrorTarget)       # required for add_error_target
+include(HomebrewLibcxx)    # required for apply_homebrew_libcxx_workaround
+apply_homebrew_libcxx_workaround()
 
 # Add CUDA as a language if GPU support requested. (This has to be set early so
 # as to enable CUDA tests in generator expressions.)
 if(ARB_GPU STREQUAL "cuda")
-    include(FindCUDAToolkit)
     set(ARB_WITH_NVCC TRUE)
     # CMake 3.18 and later set the default CUDA architecture for
     # each target according to CMAKE_CUDA_ARCHITECTURES.
@@ -177,8 +166,8 @@ if(ARB_GPU STREQUAL "cuda")
     # happen before all calls to enable_language(CUDA)
     set(CMAKE_CUDA_HOST_COMPILER ${CMAKE_CXX_COMPILER})
     enable_language(CUDA)
-    find_package(CUDAToolkit)
-    if(${CUDAToolkit_VERSION_MAJOR} GREATER_EQUAL 12)
+    find_package(CUDAToolkit REQUIRED)
+    if(CUDAToolkit_VERSION_MAJOR GREATER_EQUAL 12)
         if(NOT DEFINED CMAKE_CUDA_ARCHITECTURES)
             # Pascal, Volta, Ampere, Hopper
             set(CMAKE_CUDA_ARCHITECTURES 70 80 90)
@@ -187,7 +176,12 @@ if(ARB_GPU STREQUAL "cuda")
         message(FATAL_ERROR "Need at least CUDA 12, got ${CUDAToolkit_VERSION_MAJOR}")
     endif()
 elseif(ARB_GPU STREQUAL "cuda-clang")
-    include(FindCUDAToolkit)
+    find_package(CUDAToolkit REQUIRED)
+    # clang's --cuda-path below wants the toolkit root; FindCUDAToolkit does
+    # not set the legacy CUDA_TOOLKIT_ROOT_DIR, so derive it from the
+    # toolkit's include directory.
+    list(GET CUDAToolkit_INCLUDE_DIRS 0 cudatoolkit_inc0)
+    get_filename_component(CUDA_TOOLKIT_ROOT_DIR "${cudatoolkit_inc0}" DIRECTORY)
     if(NOT DEFINED CMAKE_CUDA_ARCHITECTURES)
         set(CMAKE_CUDA_ARCHITECTURES 70 80 90)
     endif()
@@ -211,8 +205,9 @@ set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 
 # Generate a .json file with full compilation command for each file.
-
-set(CMAKE_EXPORT_COMPILE_COMMANDS "YES")
+if(NOT DEFINED CMAKE_EXPORT_COMPILE_COMMANDS)
+    set(CMAKE_EXPORT_COMPILE_COMMANDS "YES")
+endif()
 
 # Compiler options common to library, examples, tests, etc.
 
@@ -294,11 +289,14 @@ set(CMAKE_MESSAGE_LOG_LEVEL STATUS)
 find_package(hwloc QUIET)
 add_library(ext-hwloc INTERFACE)
 if(hwloc_FOUND)
-    # We'd like to use the package syntax, here, yet if we do, we'd need to
-    # provide the find script to the system.
-    target_link_directories(ext-hwloc INTERFACE ${hwloc_LIBRARY_DIRS})
-    target_link_libraries(ext-hwloc INTERFACE ${hwloc_LIBRARY})
-    target_include_directories(ext-hwloc INTERFACE ${hwloc_INCLUDE_DIR})
+    # The Findhwloc module provides the hwloc::hwloc imported target, which
+    # carries the library location and include directories. We cannot reference
+    # it from the installed package (the find module is not shipped), so the
+    # install interface repeats the plain paths.
+    target_link_libraries(ext-hwloc INTERFACE
+        $<BUILD_INTERFACE:hwloc::hwloc>
+        $<INSTALL_INTERFACE:${hwloc_LIBRARY}>)
+    target_include_directories(ext-hwloc INTERFACE $<INSTALL_INTERFACE:${hwloc_INCLUDE_DIR}>)
     target_compile_definitions(ext-hwloc INTERFACE ARB_HAVE_HWLOC)
     target_link_libraries(arbor-private-deps INTERFACE ext-hwloc)
 else()
@@ -316,6 +314,8 @@ target_link_libraries(ext-json INTERFACE nlohmann_json::nlohmann_json)
 install(TARGETS ext-json EXPORT arbor-targets)
 if(nlohmann_json_ADDED)
     install(TARGETS nlohmann_json EXPORT arbor-targets)
+else()
+    list(APPEND arbor_export_dependencies nlohmann_json)
 endif()
 
 
@@ -357,7 +357,6 @@ install(TARGETS ext-pugixml EXPORT arbor-targets)
 
 CPMFindPackage(NAME fmt
               GITHUB_REPOSITORY fmtlib/fmt
-              VERSION 12.2.0
               GIT_TAG 12.2.0)
 
 add_library(ext-gtest INTERFACE)
@@ -376,11 +375,10 @@ if (BUILD_TESTING)
     else()
         target_link_libraries(ext-bench INTERFACE benchmark::benchmark)
     endif()
-    if(googletest_ADDED)
-        target_link_libraries(ext-gtest INTERFACE )
-    else()
-        target_link_libraries(ext-gtest INTERFACE gtest gtest_main)
-    endif()
+    # gtest/gtest_main resolve to the in-tree targets when CPM fetched
+    # googletest, and to imported targets or -lgtest -lgtest_main when a
+    # local package was found.
+    target_link_libraries(ext-gtest INTERFACE gtest gtest_main)
 endif()
 
 CPMFindPackage(NAME units
@@ -432,7 +430,7 @@ mark_as_advanced(FORCE units_DIR UNITS_BUILD_OBJECT_LIBRARY UNITS_BUILD_SHARED_L
 mark_as_advanced(FORCE tinyopt_DIR)
 mark_as_advanced(FORCE CXXFEATURECHECK_DEBUG)
 mark_as_advanced(FORCE CPM_DONT_CREATE_PACKAGE_LOCK CPM_DONT_UPDATE_MODULE_PATH CPM_DOWNLOAD_ALL CPM_INCLUDE_ALL_IN_PACKAGE_LOCK CPM_LOCAL_PACKAGES_ONLY CPM_SOURCE_CACHE CPM_USE_NAMED_CACHE_DIRECTORIES)
-mark_as_advanced(FORCE FETCHCONTENT_BASE_DIR FETCHCONTENT_FULLY_DISCONNECTED FETCHCONTENT_QUIET FETCHCONTENT_SOURCE_DIR_BENCHMARK FETCHCONTENT_SOURCE_DIR_GOOGLETEST FETCHCONTENT_SOURCE_DIR_JSON FETCHCONTENT_SOURCE_DIR_PYBIND11 FETCHCONTENT_SOURCE_DIR_RANDOM123 FETCHCONTENT_SOURCE_DIR_TINYOPT FETCHCONTENT_SOURCE_DIR_UNITS FETCHCONTENT_UPDATES_DISCONNECTED FETCHCONTENT_UPDATES_DISCONNECTED_BENCHMARK FETCHCONTENT_UPDATES_DISCONNECTED_GOOGLETEST FETCHCONTENT_UPDATES_DISCONNECTED_JSON FETCHCONTENT_UPDATES_DISCONNECTED_PYBIND11 FETCHCONTENT_UPDATES_DISCONNECTED_RANDOM123 FETCHCONTENT_UPDATES_DISCONNECTED_TINYOPT FETCHCONTENT_UPDATES_DISCONNECTED_UNITS)
+mark_as_advanced(FORCE FETCHCONTENT_BASE_DIR FETCHCONTENT_FULLY_DISCONNECTED FETCHCONTENT_QUIET FETCHCONTENT_SOURCE_DIR_BENCHMARK FETCHCONTENT_SOURCE_DIR_GOOGLETEST FETCHCONTENT_SOURCE_DIR_NLOHMANN_JSON FETCHCONTENT_SOURCE_DIR_PYBIND11 FETCHCONTENT_SOURCE_DIR_RANDOM123 FETCHCONTENT_SOURCE_DIR_TINYOPT FETCHCONTENT_SOURCE_DIR_UNITS FETCHCONTENT_UPDATES_DISCONNECTED FETCHCONTENT_UPDATES_DISCONNECTED_BENCHMARK FETCHCONTENT_UPDATES_DISCONNECTED_GOOGLETEST FETCHCONTENT_UPDATES_DISCONNECTED_NLOHMANN_JSON FETCHCONTENT_UPDATES_DISCONNECTED_PYBIND11 FETCHCONTENT_UPDATES_DISCONNECTED_RANDOM123 FETCHCONTENT_UPDATES_DISCONNECTED_TINYOPT FETCHCONTENT_UPDATES_DISCONNECTED_UNITS)
 
 
 # Restore chattyness
@@ -465,22 +463,28 @@ if(NOT arb_can_compile_cxx)
   message(FATAL_ERROR "Cannot compile a trivial CXX program using the final compiler flags: ${ARB_CXX_FLAGS_TARGET_FULL_CPU}")
 endif()
 
-# Add SVE compiler flags if detected/desired
-set(ARB_SVE_WIDTH "auto" CACHE STRING "Default SVE vector length in bits. Default: auto (detection during configure time).")
+# Add SVE compiler flags if detected/desired. An empty ARB_SVE_WIDTH (the
+# default) detects the vector length at configure time; setting it explicitly
+# requires the compiler to accept the corresponding flag.
+set(ARB_SVE_WIDTH "" CACHE STRING "Default SVE vector length in bits. Empty: detect at configure time (auto).")
 mark_as_advanced(ARB_SVE_WIDTH)
 
-if (ARB_SVE_WIDTH STREQUAL "auto")
+if(ARB_SVE_WIDTH STREQUAL "" OR ARB_SVE_WIDTH STREQUAL "auto")
     get_sve_length(ARB_HAS_SVE ARB_SVE_BITS)
-    if (ARB_HAS_SVE)
+    if(ARB_HAS_SVE)
         message(STATUS "SVE detected with vector size = ${ARB_SVE_BITS} bits")
-        set(ARB_CXX_SVE_FLAGS " -msve-vector-bits=${ARB_SVE_BITS}")
+        set(ARB_CXX_SVE_FLAGS "-msve-vector-bits=${ARB_SVE_BITS}")
     else()
         message(STATUS "NO SVE detected")
         set(ARB_CXX_SVE_FLAGS "")
     endif()
 else()
+    check_cxx_compiler_flag("-msve-vector-bits=${ARB_SVE_WIDTH}" CXX_HAS_SVE_BITS)
+    if(NOT CXX_HAS_SVE_BITS)
+        message(FATAL_ERROR "ARB_SVE_WIDTH=${ARB_SVE_WIDTH} requested, but ${CMAKE_CXX_COMPILER} does not accept -msve-vector-bits=${ARB_SVE_WIDTH}")
+    endif()
     set(ARB_SVE_BITS ${ARB_SVE_WIDTH})
-    set(ARB_CXX_SVE_FLAGS " -msve-vector-bits=${ARB_SVE_BITS}")
+    set(ARB_CXX_SVE_FLAGS "-msve-vector-bits=${ARB_SVE_BITS}")
 endif()
 list(APPEND ARB_CXX_FLAGS_TARGET_FULL
     "$<$<BUILD_INTERFACE:$<COMPILE_LANGUAGE:CXX>>:${ARB_CXX_SVE_FLAGS}>")
@@ -540,7 +544,7 @@ else()
     find_package(Python3 ${arb_py_version} COMPONENTS Interpreter)
 endif()
 
-if(${Python3_FOUND})
+if(Python3_FOUND)
     set(PYTHON_EXECUTABLE "${Python3_EXECUTABLE}")
     message(VERBOSE "PYTHON_EXECUTABLE: ${PYTHON_EXECUTABLE}")
 endif()
@@ -578,7 +582,7 @@ endif()
 
 if(ARB_WITH_GPU)
     if(ARB_WITH_NVCC OR ARB_WITH_CUDA_CLANG)
-        target_include_directories(arborenv-private-deps INTERFACE ${CMAKE_CUDA_TOOLKIT_INCLUDE_DIRECTORIES})
+        target_include_directories(arborenv-private-deps INTERFACE $<BUILD_INTERFACE:${CMAKE_CUDA_TOOLKIT_INCLUDE_DIRECTORIES}>)
         add_compile_options(
                 "$<$<COMPILE_LANGUAGE:CUDA>:-Xcudafe=--diag_suppress=integer_sign_change>"
                 "$<$<COMPILE_LANGUAGE:CUDA>:-Xcudafe=--diag_suppress=unsigned_compare_with_zero>")
@@ -588,7 +592,7 @@ if(ARB_WITH_GPU)
         target_compile_definitions(arbor-private-deps INTERFACE ARB_CUDA)
         target_compile_definitions(arborenv-private-deps INTERFACE ARB_CUDA)
     elseif(ARB_WITH_CUDA_CLANG)
-        # Transform cuda archtitecture list into clang cuda flags
+        # Transform cuda architecture list into clang cuda flags
         list(TRANSFORM CMAKE_CUDA_ARCHITECTURES PREPEND "--cuda-gpu-arch=sm_" OUTPUT_VARIABLE TMP)
         string(REPLACE ";" " " CUDA_ARCH_STR "${TMP}")
 
@@ -596,7 +600,7 @@ if(ARB_WITH_GPU)
         target_compile_options(arbor-private-deps INTERFACE $<$<COMPILE_LANGUAGE:CXX>:${clang_options_}>)
         target_compile_options(arborenv-private-deps INTERFACE $<$<COMPILE_LANGUAGE:CXX>:${clang_options_}>)
     elseif(ARB_WITH_HIP_CLANG)
-        # Transform hip archtitecture list into clang hip flags
+        # Transform hip architecture list into clang hip flags
         list(TRANSFORM ARB_HIP_ARCHITECTURES PREPEND "--offload-arch=" OUTPUT_VARIABLE TMP)
         string(REPLACE ";" " " HIP_ARCH_STR "${TMP}")
 
@@ -661,15 +665,8 @@ endif()
 # are cases where `lib` is inappropriate, we will have to incorporate special
 # case behaviour here.
 
-if(NOT CMAKE_INSTALL_LIBDIR)
-    set(CMAKE_INSTALL_LIBDIR lib)
-endif()
-include(GNUInstallDirs)
-
 # Implicitly created directories require permissions to be set explicitly
 # via this CMake variable.
-#
-# Note that this has no effect until CMake version 3.11.
 
 set(CMAKE_INSTALL_DEFAULT_DIRECTORY_PERMISSIONS
     OWNER_READ
@@ -679,15 +676,6 @@ set(CMAKE_INSTALL_DEFAULT_DIRECTORY_PERMISSIONS
     GROUP_EXECUTE
     WORLD_READ
     WORLD_EXECUTE)
-
-# CMake versions 3.11 and 3.12 ignore this variable for directories
-# implicitly created by install(DIRECTORY ...), which for us corresponds
-# to our doc and include directories. Work-around by trying to install
-# a non-existant file to these locations.
-
-foreach(directory "${CMAKE_INSTALL_DOCDIR}" "${CMAKE_INSTALL_INCLUDEDIR}")
-    install(FILES _no_such_file_ OPTIONAL DESTINATION "${directory}")
-endforeach()
 
 #----------------------------------------------------------
 # Configure targets in sub-directories.
@@ -714,6 +702,11 @@ add_subdirectory(arborio)
 # unit, unit-mpi, unit-local, unit-modcc
 if (BUILD_TESTING)
     add_subdirectory(test)
+endif()
+
+# validation data generation (validation_data target)
+if (ARB_BUILD_VALIDATION)
+    add_subdirectory(validation)
 endif()
 
 # self contained examples:
