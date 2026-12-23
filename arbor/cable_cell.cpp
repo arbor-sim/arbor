@@ -7,7 +7,6 @@
 #include <arbor/morph/label_dict.hpp>
 #include <arbor/morph/morphology.hpp>
 #include <arbor/morph/mprovider.hpp>
-#include <arbor/util/pp_util.hpp>
 
 #include "util/strprintf.hpp"
 

@@ -1,6 +1,5 @@
 #include <arbor/arbexcept.hpp>
 #include <arbor/common_types.hpp>
-#include <arbor/version.hpp>
 
 #include "backends/multicore/fvm.hpp"
 #ifdef ARB_GPU_ENABLED

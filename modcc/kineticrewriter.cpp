@@ -1,7 +1,5 @@
-#include <iostream>
 #include <map>
 #include <string>
-#include <list>
 
 #include "astmanip.hpp"
 #include "symdiff.hpp"

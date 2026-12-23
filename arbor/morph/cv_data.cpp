@@ -1,6 +1,5 @@
 #include <vector>
 
-#include <arbor/common_types.hpp>
 #include <arbor/morph/cv_data.hpp>
 #include <arbor/morph/embed_pwlin.hpp>
 

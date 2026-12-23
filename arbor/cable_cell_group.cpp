@@ -1,12 +1,9 @@
 #include <variant>
 #include <vector>
 
-#include <arbor/assert.hpp>
 #include <arbor/common_types.hpp>
-#include <arbor/cable_cell.hpp>
 #include <arbor/sampling.hpp>
 #include <arbor/recipe.hpp>
-#include <arbor/spike.hpp>
 
 #include "backends/event.hpp"
 #include "fvm_lowered_cell.hpp"

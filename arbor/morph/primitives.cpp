@@ -5,8 +5,6 @@
 #include <arbor/morph/primitives.hpp>
 
 #include "io/sepval.hpp"
-#include "util/span.hpp"
-#include "util/rangeutil.hpp"
 #include "util/unique.hpp"
 
 namespace arb {

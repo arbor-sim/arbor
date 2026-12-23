@@ -1,5 +1,4 @@
 #include <string>
-#include <sstream>
 
 #include <arbor/morph/primitives.hpp>
 #include <arbor/morph/morphexcept.hpp>

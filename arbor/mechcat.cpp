@@ -1,4 +1,5 @@
 #include <cstdlib>
+#include <exception>
 #include <memory>
 #include <string>
 #include <vector>

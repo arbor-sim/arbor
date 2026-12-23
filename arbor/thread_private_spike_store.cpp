@@ -1,7 +1,6 @@
 #include <vector>
 #include <numeric>
 
-#include <arbor/common_types.hpp>
 #include <arbor/spike.hpp>
 
 #include "threading/enumerable_thread_specific.hpp"

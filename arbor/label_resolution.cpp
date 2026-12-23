@@ -2,10 +2,8 @@
 #include <numeric>
 #include <algorithm>
 
-#include <arbor/assert.hpp>
 #include <arbor/arbexcept.hpp>
 #include <arbor/common_types.hpp>
-#include <arbor/util/expected.hpp>
 #include <arbor/util/hash_def.hpp>
 
 #include "util/span.hpp"

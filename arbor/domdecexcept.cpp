@@ -1,4 +1,3 @@
-#include <string>
 
 #include <arbor/domdecexcept.hpp>
 

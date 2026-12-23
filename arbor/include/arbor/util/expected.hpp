@@ -8,6 +8,7 @@
 // * Left out lots of constexpr.
 // * Lazy about explicitness of some conversions.
 
+#include <exception>
 #include <initializer_list>
 #include <optional>
 #include <type_traits>

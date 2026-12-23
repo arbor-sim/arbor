@@ -9,8 +9,6 @@
 #include <variant>
 #include <sstream>
 
-#include <arbor/arbexcept.hpp>
-#include <arbor/cable_cell_param.hpp>
 #include <arbor/iexpr.hpp>
 #include <arbor/morph/mprovider.hpp>
 #include <arbor/morph/primitives.hpp>

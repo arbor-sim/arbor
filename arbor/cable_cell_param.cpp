@@ -3,9 +3,7 @@
 #include <variant>
 #include <tuple>
 
-#include <arbor/cable_cell.hpp>
 #include <arbor/cable_cell_param.hpp>
-#include <arbor/s_expr.hpp>
 
 #include <arbor/util/hash_def.hpp>
 #include "util/maputil.hpp"

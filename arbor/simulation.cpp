@@ -7,7 +7,6 @@
 #include <arbor/export.hpp>
 #include <arbor/recipe.hpp>
 #include <arbor/schedule.hpp>
-#include <arbor/simple_sampler.hpp>
 #include <arbor/simulation.hpp>
 
 #include "epoch.hpp"

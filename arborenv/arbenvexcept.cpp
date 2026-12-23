@@ -1,4 +1,3 @@
-#include <stdexcept>
 #include <string>
 
 #include <arborenv/arbenvexcept.hpp>
