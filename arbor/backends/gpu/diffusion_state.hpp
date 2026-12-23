@@ -39,9 +39,6 @@ struct diffusion_state {
     // Invariant part of the matrix diagonal
     array invariant_d;         // [μS]
 
-    // Solution in unpacked format
-    array solution_;
-
     // Maximum number of branches in each level per block
     unsigned max_branches_per_level;
 

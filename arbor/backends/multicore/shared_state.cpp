@@ -55,7 +55,6 @@ ion_state::ion_state(const fvm_ion_config& ion_data,
     flags_{ion_data},
     node_index_(ion_data.cv.begin(), ion_data.cv.end(), pad(alignment)),
     iX_(ion_data.cv.size(), NAN, pad(alignment)),
-    gX_(ion_data.cv.size(), NAN, pad(alignment)),
     charge(1u, ion_data.charge, pad(alignment)),
     solver(std::move(ptr)) {
     if (flags_.reset_xi()

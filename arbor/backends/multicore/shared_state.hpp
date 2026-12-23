@@ -54,7 +54,6 @@ struct ARB_ARBOR_API ion_state {
     array Xi_;                // (mM)    internal concentration
     array Xd_;                // (mM)    diffusive internal concentration
     array Xo_;                // (mM)    external concentration
-    array gX_;                // (kS/m²) per-species conductivity
 
     array init_Xi_;           // (mM) area-weighted initial internal concentration
     array init_Xo_;           // (mM) area-weighted initial external concentration
@@ -136,7 +135,6 @@ struct ARB_ARBOR_API shared_state:
     unsigned alignment = 1;         // Alignment and padding multiple.
     util::padded_allocator<> alloc; // Allocator with corresponging alignment/padding.
 
-    arb_size_type n_intdom = 0;     // Number of integration domains.
     arb_size_type n_detector = 0;   // Max number of detectors on all cells.
     arb_size_type n_cv = 0;         // Total number of CVs.
 
@@ -249,7 +247,7 @@ struct ARB_ARBOR_API shared_state:
 ARB_ARBOR_API std::ostream& operator<<(std::ostream& o, const shared_state& s);
 } // namespace multicore
 
-// Xd and gX are the only things that persist
+// Xd is the only thing that persist
 ARB_SERDES_ENABLE_EXT(multicore::ion_state, Xd_);
 ARB_SERDES_ENABLE_EXT(multicore::mech_storage,
                       data_,
