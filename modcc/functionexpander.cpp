@@ -1,8 +1,6 @@
-#include <iostream>
 #include <memory>
 
 #include "astmanip.hpp"
-#include "error.hpp"
 #include "functionexpander.hpp"
 
 ARB_LIBMODCC_API expression_ptr insert_unique_local_assignment(expr_list_type& stmts, Expression* e) {

@@ -1,6 +1,5 @@
 #include "procinliner.hpp"
 
-#include <iostream>
 
 #include "astmanip.hpp"
 #include "error.hpp"

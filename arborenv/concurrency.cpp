@@ -1,7 +1,4 @@
 #include <cstdlib>
-#include <limits>
-#include <optional>
-#include <stdexcept>
 #include <thread>
 
 #include <arborenv/concurrency.hpp>

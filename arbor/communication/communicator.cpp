@@ -3,7 +3,6 @@
 #include <vector>
 #include <limits>
 
-#include <arbor/assert.hpp>
 #include <arbor/common_types.hpp>
 #include <arbor/domain_decomposition.hpp>
 #include <arbor/recipe.hpp>
@@ -12,8 +11,6 @@
 
 #include "communication/gathered_vector.hpp"
 #include "connection.hpp"
-#include "distributed_context.hpp"
-#include "execution_context.hpp"
 #include "network_impl.hpp"
 #include "profile/profiler_macro.hpp"
 #include "threading/threading.hpp"

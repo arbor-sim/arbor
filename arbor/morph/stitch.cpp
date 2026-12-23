@@ -9,7 +9,6 @@
 #include <arbor/morph/region.hpp>
 
 #include "util/ordered_forest.hpp"
-#include "util/maputil.hpp"
 #include "util/meta.hpp"
 #include "util/rangeutil.hpp"
 #include "util/transform.hpp"

@@ -9,12 +9,9 @@
 #include <arbor/morph/morphexcept.hpp>
 #include <arbor/morph/mprovider.hpp>
 #include <arbor/morph/region.hpp>
-#include <arbor/s_expr.hpp>
 
 #include "util/mergeview.hpp"
 #include "util/span.hpp"
-#include "util/strprintf.hpp"
-#include "util/range.hpp"
 #include "util/rangeutil.hpp"
 
 namespace arb {

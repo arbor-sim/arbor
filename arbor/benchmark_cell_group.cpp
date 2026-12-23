@@ -6,7 +6,6 @@
 #include <arbor/schedule.hpp>
 
 #include "benchmark_cell_group.hpp"
-#include "cell_group.hpp"
 #include "label_resolution.hpp"
 #include "profile/profiler_macro.hpp"
 

@@ -7,18 +7,14 @@
 #include "util/rangeutil.hpp"
 #include "util/spatial_tree.hpp"
 
-#include <Random123/threefry.h>
 
 #include <arbor/arbexcept.hpp>
-#include <arbor/benchmark_cell.hpp>
 #include <arbor/cable_cell.hpp>
 #include <arbor/common_types.hpp>
 #include <arbor/context.hpp>
 #include <arbor/domain_decomposition.hpp>
-#include <arbor/lif_cell.hpp>
 #include <arbor/load_balance.hpp>
 #include <arbor/morph/place_pwlin.hpp>
-#include <arbor/spike_source_cell.hpp>
 #include <arbor/util/unique_any.hpp>
 
 #include <algorithm>

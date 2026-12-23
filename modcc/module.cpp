@@ -1,11 +1,9 @@
 #include <algorithm>
 #include <cassert>
-#include <fstream>
 #include <iostream>
 #include <memory>
 #include <set>
 #include <string>
-#include <unordered_set>
 
 #include "errorvisitor.hpp"
 #include "functionexpander.hpp"

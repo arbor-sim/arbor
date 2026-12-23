@@ -3,14 +3,12 @@
 #include <vector>
 #include <algorithm>
 
-#include <arbor/domdecexcept.hpp>
 #include <arbor/domain_decomposition.hpp>
 #include <arbor/load_balance.hpp>
 #include <arbor/recipe.hpp>
 #include <arbor/context.hpp>
 
 #include "cell_group_factory.hpp"
-#include "execution_context.hpp"
 #include "util/maputil.hpp"
 #include "util/span.hpp"
 #include "util/strprintf.hpp"

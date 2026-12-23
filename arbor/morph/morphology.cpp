@@ -4,7 +4,6 @@
 #include <unordered_set>
 #include <utility>
 
-#include <arbor/morph/morphexcept.hpp>
 #include <arbor/morph/morphology.hpp>
 #include <arbor/morph/segment_tree.hpp>
 #include <arbor/morph/primitives.hpp>
@@ -13,7 +12,6 @@
 #include "util/mergeview.hpp"
 #include "util/rangeutil.hpp"
 #include "util/span.hpp"
-#include "util/transform.hpp"
 
 using arb::util::make_span;
 

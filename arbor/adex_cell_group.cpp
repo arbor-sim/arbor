@@ -3,7 +3,6 @@
 #include <arbor/arbexcept.hpp>
 
 #include "arbor/math.hpp"
-#include "util/rangeutil.hpp"
 #include "util/span.hpp"
 #include "label_resolution.hpp"
 #include "profile/profiler_macro.hpp"

@@ -6,7 +6,6 @@
 #include <arbor/morph/mprovider.hpp>
 #include <arbor/morph/primitives.hpp>
 #include <arbor/morph/region.hpp>
-#include <arbor/util/expected.hpp>
 
 namespace arb {
 

@@ -1,5 +1,4 @@
 #include <string>
-#include <sstream>
 
 #include <arbor/arbexcept.hpp>
 #include <arbor/common_types.hpp>

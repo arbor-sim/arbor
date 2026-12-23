@@ -1,7 +1,6 @@
 #include <cstdio>
 #include <mutex>
 #include <ostream>
-#include <sstream>
 #include <utility>
 
 #include <arbor/context.hpp>

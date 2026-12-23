@@ -1,7 +1,6 @@
 #include <memory>
 
 #include <arbor/arbexcept.hpp>
-#include <arbor/version.hpp>
 #include "gpu_context.hpp"
 
 #ifdef ARB_GPU_ENABLED

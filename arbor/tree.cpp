@@ -4,7 +4,6 @@
 #include <queue>
 #include <vector>
 
-#include <arbor/common_types.hpp>
 
 #include "memory/memory.hpp"
 #include "tree.hpp"

@@ -3,7 +3,6 @@
 #include <arbor/spike_source_cell.hpp>
 #include <arbor/schedule.hpp>
 
-#include "cell_group.hpp"
 #include "label_resolution.hpp"
 #include "profile/profiler_macro.hpp"
 #include "spike_source_cell_group.hpp"
